@@ -1,5 +1,5 @@
 import type { Id } from '../model/project'
-import type { ControlReply, ControlRequest, WorkerRequest } from './pcm.worker'
+import type { ControlReply, ControlRequest, RoomRequest, WorkerRequest } from './pcm.worker'
 
 /** Everything is stored and played at this rate, whatever the device uses. */
 export const SAMPLE_RATE = 48_000
@@ -22,6 +22,7 @@ export interface PcmWriter {
 
 export interface PcmStore {
   create(id: Id, channels: number): Promise<PcmWriter>
+  hasRoomFor(bytes: number): Promise<boolean>
   /** One array per channel, shorter if the audio ends first. */
   read(id: Id, channels: number, fromFrame: number, frames: number): Promise<Float32Array[]>
   frameCount(id: Id, channels: number): Promise<number | null>
@@ -54,7 +55,9 @@ async function removeFile(folder: string, id: Id): Promise<void> {
 }
 
 export function createPcmStore(): PcmStore {
-  let worker: Worker | null = null
+  let shared: Worker | null = null
+  const getWorker = () =>
+    (shared ??= new Worker(new URL('./pcm.worker.ts', import.meta.url), { type: 'module' }))
   /** Finished files never change, so each is opened once. */
   const files = new Map<Id, Promise<File | null>>()
 
@@ -74,7 +77,7 @@ export function createPcmStore(): PcmStore {
   return {
     async create(id, channels) {
       files.delete(id)
-      worker ??= new Worker(new URL('./pcm.worker.ts', import.meta.url), { type: 'module' })
+      const worker = getWorker()
       const control = new MessageChannel()
       const sink = new MessageChannel()
       const waiting = new Map<number, { resolve(): void; reject(error: Error): void }>()
@@ -102,7 +105,7 @@ export function createPcmStore(): PcmStore {
             onError?.(failure)
           }
         }
-        worker!.onerror = (event) => reject(new Error(event.message || 'The storage worker could not start.'))
+        worker.onerror = (event) => reject(new Error(event.message || 'The storage worker could not start.'))
       })
       const request: WorkerRequest = { folder: AUDIO, id, channels, control: control.port2, sink: sink.port2 }
       worker.postMessage(request, [control.port2, sink.port2])
@@ -140,6 +143,18 @@ export function createPcmStore(): PcmStore {
           return closing
         },
       }
+    },
+
+    hasRoomFor(bytes) {
+      const { port1, port2 } = new MessageChannel()
+      return new Promise((resolve) => {
+        port1.onmessage = ({ data }: MessageEvent<boolean>) => {
+          resolve(data)
+          port1.close()
+        }
+        const request: RoomRequest = { folder: AUDIO, roomFor: bytes, reply: port2 }
+        getWorker().postMessage(request, [port2])
+      })
     },
 
     async read(id, channels, fromFrame, frames) {

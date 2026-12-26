@@ -117,10 +117,23 @@ export function createStudio() {
     listeners.forEach((listener) => listener())
   }
   const addErrors = (messages: string[]) => {
-    if (messages.length > 0) update({ errors: [...state.errors, ...messages] })
+    const fresh = messages.filter((message) => !state.errors.includes(message))
+    if (fresh.length > 0) update({ errors: [...state.errors, ...fresh] })
   }
 
-  const autosave = createAutosave(saveProject, (saveStatus) => update({ saveStatus }))
+  /** Takes whose first save failed. Once a later save works, they no longer need protecting. */
+  const unsavedTakes = new Set<Id>()
+  async function save(project: Project): Promise<void> {
+    await saveProject(project)
+    for (const id of unsavedTakes) {
+      await takeJournal.remove(id).then(
+        () => unsavedTakes.delete(id),
+        () => {},
+      )
+    }
+  }
+
+  const autosave = createAutosave(save, (saveStatus) => update({ saveStatus }))
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void autosave.flush()
   })
@@ -236,11 +249,15 @@ export function createStudio() {
 
   const meter = { peak: 0, clipped: false }
   let preview: Promise<Microphone | null> | null = null
+  let wantsPreview = false
 
   async function openInput(): Promise<Microphone> {
-    await closePreview()
+    await endPreview()
     const microphone = await openMicrophone(ctx, state.inputId ?? undefined)
     const { label } = microphone
+    if (microphone.isSubstitute) {
+      addErrors([`Your chosen microphone isn't connected, so ${label} is being used instead.`])
+    }
     update({ inputLabel: label, latencySec: loadSettings().latencySec[label] ?? null })
     listInputs().then(
       (inputs) => update({ inputs }),
@@ -255,7 +272,7 @@ export function createStudio() {
     return { ...microphone, onLevel: (next) => void (listener = next) }
   }
 
-  async function closePreview(): Promise<void> {
+  async function endPreview(): Promise<void> {
     const open = preview
     preview = null
     await (await open)?.stop()
@@ -264,6 +281,7 @@ export function createStudio() {
 
   /** Keeps the microphone open to show its level, without recording. */
   async function openPreview(): Promise<void> {
+    wantsPreview = true
     if (isTakeRunning() || preview) return
     const opening = openInput().catch((error: unknown) => {
       addErrors([microphoneMessage(error)])
@@ -272,6 +290,12 @@ export function createStudio() {
     // Set after openInput has closed any earlier preview.
     preview = opening
     await opening
+    if (!wantsPreview && preview === opening) await endPreview()
+  }
+
+  async function closePreview(): Promise<void> {
+    wantsPreview = false
+    await endPreview()
   }
 
   const recorder = createRecorder({
@@ -283,19 +307,17 @@ export function createStudio() {
       meter.clipped = false
       return openInput()
     },
-    async freeBytes() {
-      const { quota = Infinity, usage = 0 } = await navigator.storage.estimate()
-      return quota - usage
-    },
     latencySec: (microphone) =>
       state.latencySec ?? ctx.baseLatency + ctx.outputLatency + microphone.reportedLatencySec,
     getProject: () => state.project,
     getArmedTrack: () => state.armedTrackId,
     dispatch: apply,
     addAudio: (asset, waveform) => addAudio(asset.id, asset.channels, waveform),
-    async save() {
+    async save(assetId) {
       await autosave.flush()
-      return state.saveStatus === 'saved'
+      const isSaved = state.saveStatus === 'saved'
+      if (!isSaved) unsavedTakes.add(assetId)
+      return isSaved
     },
     onState(recording) {
       if (recording === 'off') {
@@ -415,9 +437,10 @@ export function createStudio() {
       if (isTakeRunning()) return
       saveSettings({ ...loadSettings(), inputId })
       update({ inputId })
-      if (!preview) return
-      await closePreview()
-      await openPreview()
+      if (!wantsPreview) return
+      await endPreview()
+      // The settings may have been closed in the meantime.
+      if (wantsPreview) await openPreview()
     },
     setLatency,
     calibrate,

@@ -60,6 +60,7 @@ beforeEach(() => {
           return frames.get(id)!
         },
       }),
+      hasRoomFor: async () => true,
       frameCount: async (id: string) => frames.get(id) ?? null,
       read: async (_id: string, _channels: number, from: number, count: number) => [
         new Float32Array(Math.max(0, Math.min(count, recordedSec * RATE - from))),
@@ -73,13 +74,12 @@ beforeEach(() => {
       remove: async (id) => void notes.delete(id),
     },
     openMicrophone: vi.fn(async () => microphone),
-    freeBytes: async () => 1e10,
     latencySec: () => 0.03,
     getProject: () => project,
     getArmedTrack: () => null,
     dispatch: (command) => void (project = applyCommand(project, command)),
     addAudio: () => {},
-    save: async () => saveWorks,
+    save: vi.fn(async () => saveWorks),
     onState: (state) => void states.push(state),
     onMessage: (message) => void errors.push(message),
   }
@@ -112,7 +112,7 @@ test('a take becomes a clip at the playhead on a new track, and is then no longe
   const [clip] = project.tracks[0]!.clips
   expect(clip).toMatchObject({ startBeat: 8, offsetSec: expect.closeTo(2.08, 6), durationSec: expect.closeTo(2.97, 6) })
   expect(project.assets[clip!.assetId]).toMatchObject({ channels: 1, name: 'Recording 1' })
-  expect(deps.transport.play).toHaveBeenCalledWith({ countInBeats: 4 })
+  expect(deps.transport.play).toHaveBeenCalledWith({ countInBeats: 4, silentTrackId: project.tracks[0]!.id })
   expect(notes.size).toBe(0)
   expect(errors).toEqual([])
 })
@@ -137,6 +137,35 @@ test('record pressed twice quickly opens the microphone once and lets it go', as
   expect(micStops).toBeGreaterThan(0)
   expect(project.tracks).toEqual([])
   expect(states.at(-1)).toBe('off')
+})
+
+test('the note can recover the take before the count-in is over', async () => {
+  const recorder = createRecorder(deps)
+  void recorder.toggle()
+  await settle()
+  expect(states.at(-1)).toBe('counting')
+  expect([...notes.values()]).toMatchObject([{ offsetSec: expect.closeTo(2.08, 6) }])
+  await recorder.toggle()
+})
+
+test('stopping before playback begins leaves no clip, however long capture ran', async () => {
+  // Left over from an earlier playback.
+  Object.assign(deps.transport, { startedAtSec: 1 })
+  let opened!: () => void
+  const create = deps.store.create
+  deps.store.create = async (...args) => {
+    await new Promise<void>((resolve) => (opened = resolve))
+    return create(...args)
+  }
+  const recorder = createRecorder(deps)
+  const done = recorder.toggle()
+  await settle()
+  void recorder.toggle()
+  recordedSec = 0.5
+  opened()
+  await done
+  expect(deps.transport.play).not.toHaveBeenCalled()
+  expect(project.tracks).toEqual([])
 })
 
 test('refused permission: a message, no new track, and a retry works', async () => {
@@ -164,6 +193,18 @@ for (const [what, happen, says] of [
     /audio/i,
   ],
 ] as const) {
+  test(`${what} during the count-in says nothing was recorded`, async () => {
+    const recorder = createRecorder(deps)
+    const done = recorder.toggle()
+    await settle()
+    recordedSec = 1
+    happen()
+    await done
+    expect(project.tracks).toEqual([])
+    expect(errors).toEqual([expect.stringMatching(says)])
+    expect(errors[0]).toMatch(/nothing was recorded/i)
+  })
+
   test(`${what} keeps the take and says why`, async () => {
     const recorder = createRecorder(deps)
     const done = recorder.toggle()
@@ -202,11 +243,11 @@ test('a take that cannot be added after recording is kept for the next open', as
 })
 
 test('low storage is mentioned before recording, which still goes ahead', async () => {
-  deps.freeBytes = async () => 40e6
+  deps.store.hasRoomFor = async (bytes) => bytes < 40e6
   const recorder = createRecorder(deps)
   void recorder.toggle()
   await performFor(1)
-  expect(errors).toEqual([expect.stringMatching(/about 3 minutes/)])
+  expect(errors).toEqual([expect.stringMatching(/less than 10 minutes/)])
   await recorder.toggle()
   expect(project.tracks[0]!.clips).toHaveLength(1)
 })

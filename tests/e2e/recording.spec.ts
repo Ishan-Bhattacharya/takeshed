@@ -64,7 +64,7 @@ const calibrate = (page: Page) =>
     STUDIO,
   )
 
-test('a crash mid-take is recovered on the next open, once', async ({ playwright, baseURL }) => {
+for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the page frozen since the count-in' : ''} is recovered on the next open, once`, async ({ playwright, baseURL }) => {
   const profile = mkdtempSync(join(tmpdir(), 'tapeyard-take-'))
   const launch = async () => {
     const context = await playwright.chromium.launchPersistentContext(profile, fakeMicrophone())
@@ -75,7 +75,23 @@ test('a crash mid-take is recovered on the next open, once', async ({ playwright
   }
   try {
     const first = await launch()
-    void recordFor(first.page, 60_000).catch(() => {})
+    if (frozen) {
+      void first.page
+        .evaluate(async (path) => {
+          const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+          studio.subscribe(() => {
+            if (studio.getState().recording !== 'counting') return
+            // Long enough for the note to be written, but well within the count-in.
+            setTimeout(() => {
+              for (const end = performance.now() + 20_000; performance.now() < end; );
+            }, 300)
+          })
+          await studio.toggleRecord()
+        }, STUDIO)
+        .catch(() => {})
+    } else {
+      void recordFor(first.page, 60_000).catch(() => {})
+    }
     // Two seconds of count-in, then three of performance.
     await first.page.waitForTimeout(5500)
     execFileSync('pkill', ['-KILL', '-f', '--', `user-data-dir=${profile}`])
@@ -205,6 +221,8 @@ test('R starts and stops recording, except while typing', async ({ page }) => {
   await page.getByLabel('Project name').blur()
   await page.keyboard.press('r')
   await expect(status(page)).toHaveText(/^Recording/)
+  // Anything under 0.1 s is treated as a slip and dropped.
+  await page.waitForTimeout(500)
   await page.keyboard.press('r')
   await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
   await expect(button(page, 'Remove Recording 1')).toBeVisible()
@@ -270,4 +288,69 @@ test('the level meter is empty once a take ends', async ({ page }) => {
   await expect(record(page)).toBeVisible()
   await recordFor(page, 500)
   await expect(page.getByRole('meter', { name: 'Input level' })).toHaveAttribute('aria-valuenow', '0', { timeout: 3000 })
+})
+
+test('low storage is mentioned before recording', async ({ page }) => {
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(page.url()).origin, quotaSize: 30_000_000 })
+  await record(page).click()
+  await expect(page.getByRole('alert')).toContainText('less than 10 minutes')
+  await expect(status(page)).toHaveText(/^Recording/)
+})
+
+test('says when the chosen microphone is missing, and names the one in use', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('tapeyard-settings', JSON.stringify({ inputId: 'unplugged-interface', latencySec: {} })),
+  )
+  await page.goto('/')
+  await record(page).click()
+  await expect(page.getByRole('alert')).toContainText("Your chosen microphone isn't connected")
+  await expect(page.locator('.strip')).toContainText(/Fake/)
+})
+
+test('a take removed after a failed save does not come back', async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'projects' && (window as unknown as { failSaves?: boolean }).failSaves) throw new Error('no')
+      return put.apply(this, args)
+    }
+  })
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  await page.evaluate(() => ((window as unknown as { failSaves: boolean }).failSaves = true))
+  await recordFor(page, 500)
+  await expect(page.getByText('Not saved', { exact: true })).toBeVisible()
+  await page.evaluate(() => ((window as unknown as { failSaves: boolean }).failSaves = false))
+  page.once('dialog', (dialog) => void dialog.accept())
+  await button(page, 'Remove Recording 1').click()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(record(page)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(button(page, 'Remove Recording 1')).toHaveCount(0)
+})
+
+test('choosing a microphone while closing the settings does not leave it on', async ({ page }) => {
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  const states = await page.evaluate(async (path) => {
+    const tracks: MediaStreamTrack[] = []
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async (request) => {
+      const stream = await open(request)
+      tracks.push(...stream.getTracks())
+      return stream
+    }
+    const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+    await studio.openPreview()
+    const choosing = studio.chooseInput(null)
+    await Promise.all([choosing, studio.closePreview()])
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return tracks.map((track) => track.readyState)
+  }, STUDIO)
+  expect(states.length).toBeGreaterThan(0)
+  expect(new Set(states)).toEqual(new Set(['ended']))
 })

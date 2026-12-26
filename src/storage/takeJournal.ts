@@ -7,7 +7,7 @@ export interface TakeNote {
   trackId: Id
   name: string
   startBeat: number
-  /** Where the performance begins in the recording. Null until the count-in is over. */
+  /** Where the performance begins in the recording. Null until playback has begun. */
   offsetSec: number | null
 }
 

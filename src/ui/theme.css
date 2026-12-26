@@ -224,6 +224,13 @@ button:disabled {
   transform: scaleX(var(--level));
   transform-origin: left;
 }
+.input-name {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .too-loud {
   visibility: hidden;
   color: var(--warn);

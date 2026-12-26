@@ -91,6 +91,26 @@ test('stopping works even if audio is suspended', async ({ page }) => {
   expect(frames).toBeGreaterThan(20_000)
 })
 
+test('a failure after permission is given still releases the microphone', async ({ page }) => {
+  await page.goto(BLANK)
+  const state = await page.evaluate(async () => {
+    const path = '/src/engine/microphone.ts'
+    const { openMicrophone } = (await import(/* @vite-ignore */ path)) as typeof import('../../src/engine/microphone')
+    const ctx = new AudioContext({ sampleRate: 48_000 })
+    let track!: MediaStreamTrack
+    ctx.createMediaStreamSource = (stream) => {
+      track = stream.getAudioTracks()[0]!
+      throw new DOMException('Different sample rates', 'NotSupportedError')
+    }
+    const reason = await openMicrophone(ctx).then(
+      () => 'opened',
+      (error) => error.reason,
+    )
+    return [reason, track.readyState]
+  })
+  expect(state).toEqual(['unknown', 'ended'])
+})
+
 test('refused permission is reported as such', async ({ playwright, baseURL }) => {
   const browser = await playwright.chromium.launch(fakeMicrophone('deny'))
   const page = await browser.newPage()

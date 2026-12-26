@@ -1,4 +1,4 @@
-import type { Project } from '../model/project'
+import type { Id, Project } from '../model/project'
 import { beatsToSec, secToBeats } from '../model/time'
 import { planClicks, planClips } from './plan'
 import { scheduleClick } from './schedule'
@@ -8,6 +8,11 @@ const START_DELAY_SEC = 0.05
 // Long enough to ride out a busy page. Stopping silences whatever is already queued.
 const CLICK_LOOKAHEAD_SEC = 0.3
 const TIMER_MS = 25
+
+export interface PlayOptions {
+  countInBeats?: number
+  silentTrackId?: Id | null
+}
 
 export class Transport {
   private project: Project | null = null
@@ -21,6 +26,7 @@ export class Transport {
   /** Changes on every start and stop, so that a slow load can tell it is out of date. */
   private run = 0
   private countInTimes: number[] = []
+  private silentTrackId: Id | null = null
   private clicksPlannedToSec = 0
   private player: StreamPlayer | null = null
   private clickOut: GainNode | null = null
@@ -61,9 +67,10 @@ export class Transport {
     this.moveTo(tempoChanged ? beatsToSec(secToBeats(position, previous.bpm), project.bpm) : position)
   }
 
-  /** Resolves once sound is scheduled. The count-in holds the position and always clicks. */
-  async play({ countInBeats = 0 } = {}): Promise<void> {
+  /** Resolves once sound is scheduled. The count-in holds the position and always clicks. A silent track is left out until the next play. */
+  async play({ countInBeats = 0, silentTrackId = null }: PlayOptions = {}): Promise<void> {
     if (this.playing || this.starting || !this.project) return
+    this.silentTrackId = silentTrackId
     this.starting = true
     try {
       if (this.ctx.state !== 'running') await this.ctx.resume()
@@ -109,7 +116,8 @@ export class Transport {
     this.player = player
     this.startedAt = Infinity
     this.playing = true
-    await player.prepare(planClips(this.project, this.anchorSec))
+    const planned = planClips(this.project, this.anchorSec)
+    await player.prepare(planned.filter((clip) => clip.trackId !== this.silentTrackId))
     if (run !== this.run) return
 
     const { bpm } = this.project

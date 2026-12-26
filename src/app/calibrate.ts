@@ -1,6 +1,7 @@
 import { findDelaySec } from '../engine/latency'
 import type { Microphone } from '../engine/microphone'
 import { scheduleClick } from '../engine/schedule'
+import { FIRST_SOUND_WAIT_MS, withTimeout } from './recording'
 import { SAMPLE_RATE, type PcmStore } from '../storage/pcmStore'
 
 const CLICKS = 8
@@ -12,7 +13,7 @@ export async function measureDelay(ctx: AudioContext, microphone: Microphone, st
   const id = crypto.randomUUID()
   try {
     const writer = await store.create(id, 1)
-    const firstFrame = await microphone.record(writer.takePort())
+    const firstFrame = await withTimeout(microphone.record(writer.takePort()), FIRST_SOUND_WAIT_MS)
     const startAt = ctx.currentTime + LEAD_SEC
     const times = Array.from({ length: CLICKS }, (_, i) => startAt + i * SPACING_SEC)
     for (const time of times) scheduleClick(ctx, ctx.destination, time, false)

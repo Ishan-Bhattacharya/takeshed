@@ -14,6 +14,8 @@ interface SyncAccessHandle {
   close(): void
 }
 
+/** Asks whether this many more bytes would fit. */
+export type RoomRequest = { folder: string; roomFor: number; reply: MessagePort }
 export type WorkerRequest = { folder: string; id: string; channels: number; control: MessagePort; sink: MessagePort }
 export type ControlRequest = { samples: Float32Array; ticket: number } | { close: true; awaitSink: boolean }
 export type ControlReply =
@@ -25,17 +27,43 @@ export type ControlReply =
   | { closed: number }
 export type SinkMessage = { samples: Float32Array } | { end: true }
 
-self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
+async function openHandle(folder: string, id: string): Promise<SyncAccessHandle> {
+  const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true })
+  const file = (await directory.getFileHandle(id, { create: true })) as FileSystemFileHandle & {
+    createSyncAccessHandle(): Promise<SyncAccessHandle>
+  }
+  return file.createSyncAccessHandle()
+}
+
+/** Sizes an empty file to find out, because the free space browsers report can be a fixed, made-up figure. */
+async function hasRoomFor({ folder, roomFor, reply }: RoomRequest): Promise<void> {
+  const id = crypto.randomUUID()
+  let fits = true
+  try {
+    const handle = await openHandle(folder, id)
+    try {
+      handle.truncate(roomFor)
+    } catch {
+      fits = false
+    } finally {
+      handle.close()
+    }
+  } catch {
+    fits = false
+  }
+  const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true })
+  await directory.removeEntry(id).catch(() => {})
+  reply.postMessage(fits)
+}
+
+self.onmessage = async ({ data }: MessageEvent<WorkerRequest | RoomRequest>) => {
+  if ('roomFor' in data) return hasRoomFor(data)
   const { folder, id, channels, control, sink } = data
   const reply = (message: ControlReply) => control.postMessage(message)
 
   let handle: SyncAccessHandle
   try {
-    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true })
-    const file = (await directory.getFileHandle(id, { create: true })) as FileSystemFileHandle & {
-      createSyncAccessHandle(): Promise<SyncAccessHandle>
-    }
-    handle = await file.createSyncAccessHandle()
+    handle = await openHandle(folder, id)
     handle.truncate(0)
   } catch (error) {
     reply({ failedToOpen: String(error) })

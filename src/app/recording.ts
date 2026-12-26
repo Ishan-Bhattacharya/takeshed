@@ -8,17 +8,17 @@ import { TRACK_COLORS } from './importAudio'
 import { rebuildPeaks } from './peaks'
 
 const MIN_TAKE_SEC = 0.1
-const FIRST_SOUND_WAIT_MS = 5000
+export const FIRST_SOUND_WAIT_MS = 5000
 const BYTES_PER_MINUTE = SAMPLE_RATE * Float32Array.BYTES_PER_ELEMENT * 60
 const LOW_STORAGE_MINUTES = 10
 
 export type RecordingState = 'off' | 'starting' | 'counting' | 'recording' | 'finishing'
 type EndReason = 'stopped' | 'unplugged' | 'full' | 'interrupted'
 
-const END_MESSAGES: Record<Exclude<EndReason, 'stopped'>, string> = {
-  unplugged: 'The microphone was unplugged or disconnected, so recording stopped. What you recorded is kept.',
-  full: "Your browser ran out of storage space, so recording stopped. What fitted is kept.",
-  interrupted: 'Your computer paused audio, so recording stopped. What you recorded is kept.',
+const END_CAUSES: Record<Exclude<EndReason, 'stopped'>, string> = {
+  unplugged: 'The microphone was unplugged or disconnected, so recording stopped.',
+  full: 'Your browser ran out of storage space, so recording stopped.',
+  interrupted: 'Your computer paused audio, so recording stopped.',
 }
 
 export const MICROPHONE_MESSAGES: Record<MicrophoneError['reason'], string> = {
@@ -45,21 +45,20 @@ export interface RecorderDeps {
   transport: {
     readonly positionSec: number
     readonly startedAtSec: number
-    play(options: { countInBeats: number }): Promise<void>
+    play(options: { countInBeats: number; silentTrackId: Id }): Promise<void>
     stop(): void
   }
   store: PcmStore
   journal: TakeJournal
   openMicrophone(): Promise<Microphone>
-  freeBytes(): Promise<number>
   /** From a sound being scheduled to the musician's response to it being captured. */
   latencySec(microphone: Microphone): number
   getProject(): Project
   getArmedTrack(): Id | null
   dispatch(command: Command): void
   addAudio(asset: AudioAsset, peaks: Float32Array): void
-  /** Saves the project now. False if that failed. */
-  save(): Promise<boolean>
+  /** Saves the project, which now holds this take. False if that failed. */
+  save(assetId: Id): Promise<boolean>
   onState(state: RecordingState): void
   onMessage(message: string): void
 }
@@ -133,12 +132,8 @@ export function createRecorder(deps: RecorderDeps) {
   let live: LiveTake | null = null
 
   async function warnIfStorageIsLow(): Promise<void> {
-    const minutes = (await deps.freeBytes().catch(() => Infinity)) / BYTES_PER_MINUTE
-    if (minutes >= LOW_STORAGE_MINUTES) return
-    const left = Math.floor(minutes)
-    deps.onMessage(
-      `Storage space is low. There is room for ${left < 1 ? 'less than a minute' : `about ${left} minute${left === 1 ? '' : 's'}`} of recording.`,
-    )
+    if (await deps.store.hasRoomFor(LOW_STORAGE_MINUTES * BYTES_PER_MINUTE)) return
+    deps.onMessage(`Storage space is low. There is room for less than ${LOW_STORAGE_MINUTES} minutes of recording.`)
   }
 
   async function run(): Promise<void> {
@@ -194,19 +189,24 @@ export function createRecorder(deps: RecorderDeps) {
 
       microphone.onLevel((peaks) => take.peaks.push(...peaks))
       const firstFrame = await withTimeout(microphone.record(writer.takePort()), FIRST_SOUND_WAIT_MS)
-      if (!hasEnded()) await transport.play({ countInBeats: project.beatsPerBar })
-      const { startedAtSec } = transport
-      const timing = () => ({ firstFrame, startedAtSec, latencySec: deps.latencySec(microphone) })
-
       if (!hasEnded()) {
-        deps.onState('counting')
+        // The old takes on this track stay quiet, so a new one isn't performed against them.
+        await transport.play({ countInBeats: project.beatsPerBar, silentTrackId: track.id })
+        const { startedAtSec } = transport
+        const updateNote = async () => {
+          note.offsetSec = offsetOf({ firstFrame, startedAtSec, latencySec: deps.latencySec(microphone) })
+          // If this fails the take still finishes normally; only recovery after a crash is affected.
+          await journal.put({ ...note }).catch(() => {})
+        }
+        // Written before the count-in ends, so the take can be recovered even if the page freezes from here on.
+        await updateNote()
+        if (!hasEnded()) deps.onState('counting')
         countIn = setTimeout(
           () => {
-            note.offsetSec = offsetOf(timing())
+            // The browser's own delay figures settle once sound is playing.
+            void updateNote()
             take.offsetSec = note.offsetSec
-            // If this fails the take still finishes normally; only recovery after a crash is lost.
-            journal.put({ ...note }).catch(() => {})
-            deps.onState('recording')
+            if (!hasEnded()) deps.onState('recording')
           },
           Math.max(0, startedAtSec - ctx.currentTime) * 1000,
         )
@@ -218,8 +218,12 @@ export function createRecorder(deps: RecorderDeps) {
       const { skippedFrames } = await microphone.stop()
       const frames = await writer.close()
 
-      const part = clipFrom(frames, note.offsetSec ?? offsetOf(timing()))
-      if (reason && reason !== 'stopped') deps.onMessage(END_MESSAGES[reason])
+      // No offset means that playback never began.
+      const part = note.offsetSec === null ? null : clipFrom(frames, note.offsetSec)
+      if (reason && reason !== 'stopped') {
+        const outcome = part ? 'What you recorded is kept.' : 'Nothing was recorded, because the take had not begun.'
+        deps.onMessage(`${END_CAUSES[reason]} ${outcome}`)
+      }
       if (!part) return
       discard = false
       const command = addTake(note, part, frames)
@@ -230,7 +234,7 @@ export function createRecorder(deps: RecorderDeps) {
         deps.onMessage(`Your computer couldn't keep up, so ${ms} ms of this take is silent. The rest is in time.`)
       }
       // Until the project is safely stored, the note is what protects the take.
-      if (await deps.save()) await journal.remove(note.assetId).catch(() => {})
+      if (await deps.save(note.assetId)) await journal.remove(note.assetId).catch(() => {})
     } catch {
       deps.onMessage(
         discard
@@ -272,7 +276,7 @@ export function createRecorder(deps: RecorderDeps) {
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('Timed out')), ms)

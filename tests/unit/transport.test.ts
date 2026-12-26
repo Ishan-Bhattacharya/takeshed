@@ -195,3 +195,12 @@ test('count-in: position holds, clicks sound, clips wait', async () => {
   expect(t.positionSec).toBeCloseTo(3, 1)
   expect(ctx.clickTimes).toHaveLength(4)
 })
+
+test('a silent track is left out of that run only', async () => {
+  await t.play({ silentTrackId: p.tracks[0]!.id })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(live()).toEqual([])
+  t.stop()
+  await t.play()
+  expect(live().length).toBeGreaterThan(0)
+})

@@ -11,7 +11,7 @@ interface Props {
 
 /** The line under the transport: the microphone, its level, and what recording is doing. */
 export function InputStrip({ studio, state, isPanelOpen, onTogglePanel }: Props) {
-  const { recording, project, isCalibrating } = state
+  const { recording, project, isCalibrating, inputLabel } = state
   const hasTake = Object.values(project.assets).some((asset) => /^Recording \d+$/.test(asset.name))
   return (
     <div className={`strip ${recording}`}>
@@ -25,6 +25,11 @@ export function InputStrip({ studio, state, isPanelOpen, onTogglePanel }: Props)
         Input settings
       </button>
       <LevelMeter studio={studio} />
+      {inputLabel && (
+        <span className="input-name" title={inputLabel}>
+          {inputLabel}
+        </span>
+      )}
       <Status studio={studio} state={state} />
       {recording === 'off' && !hasTake && (
         <p className="tip">Wear headphones when recording, so the microphone doesn't pick up the other tracks.</p>

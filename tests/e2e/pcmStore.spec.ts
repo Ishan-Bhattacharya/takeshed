@@ -98,6 +98,21 @@ test('a full disk rejects, reports, and keeps what fitted', async ({ page }) => 
   expect(result.count).toBe(result.frames)
 })
 
+test('knows whether there is room, and leaves nothing behind', async ({ page }) => {
+  await page.goto(BLANK)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(page.url()).origin, quotaSize: 4_000_000 })
+  const result = await page.evaluate(async (path) => {
+    const store = ((await import(/* @vite-ignore */ path)) as StoreModule).createPcmStore()
+    const room = [await store.hasRoomFor(1_000_000), await store.hasRoomFor(50_000_000)]
+    const pcm = await (await navigator.storage.getDirectory()).getDirectoryHandle('pcm', { create: true })
+    let files = 0
+    for await (const _ of pcm.keys()) files++
+    return { room, files }
+  }, STORE)
+  expect(result).toEqual({ room: [true, false], files: 0 })
+})
+
 test('audio written before a crash survives', async ({ baseURL }) => {
   const profile = mkdtempSync(join(tmpdir(), 'tapeyard-crash-'))
   try {

@@ -24,6 +24,8 @@ export interface Microphone {
   readonly track: MediaStreamTrack
   readonly label: string
   readonly deviceId: string
+  /** True when the chosen device was missing, so another one is in use. */
+  readonly isSubstitute: boolean
   /** Delay the device reports for itself, or 0 if it does not say. */
   readonly reportedLatencySec: number
   /** Loudest sample in each 1/200 s, several at a time. Counted from the first recorded sample once recording. */
@@ -64,7 +66,7 @@ function reasonFor(error: unknown): MicrophoneError['reason'] {
   }
 }
 
-async function openStream(deviceId?: string): Promise<MediaStream> {
+async function openStream(deviceId?: string): Promise<{ stream: MediaStream; isSubstitute: boolean }> {
   const request = (device?: string) =>
     navigator.mediaDevices.getUserMedia({
       audio: {
@@ -77,10 +79,12 @@ async function openStream(deviceId?: string): Promise<MediaStream> {
       },
     })
   try {
-    return await request(deviceId).catch((error: unknown) => {
-      if (deviceId && reasonFor(error) === 'missing') return request()
-      throw error
-    })
+    try {
+      return { stream: await request(deviceId), isSubstitute: false }
+    } catch (error) {
+      if (!deviceId || reasonFor(error) !== 'missing') throw error
+      return { stream: await request(), isSubstitute: true }
+    }
   } catch (error) {
     throw new MicrophoneError(reasonFor(error), error)
   }
@@ -88,15 +92,18 @@ async function openStream(deviceId?: string): Promise<MediaStream> {
 
 /** Asks for permission if needed. The sound goes nowhere but the recording, so it cannot feed back. */
 export async function openMicrophone(ctx: AudioContext, deviceId?: string): Promise<Microphone> {
-  const stream = await openStream(deviceId)
+  const { stream, isSubstitute } = await openStream(deviceId)
   const track = stream.getAudioTracks()[0]!
   try {
     await Promise.all([loadCapture(ctx), ctx.resume()])
+    return connect(ctx, stream, track, isSubstitute)
   } catch (error) {
     track.stop()
     throw new MicrophoneError('unknown', error)
   }
+}
 
+function connect(ctx: AudioContext, stream: MediaStream, track: MediaStreamTrack, isSubstitute: boolean): Microphone {
   const source = ctx.createMediaStreamSource(stream)
   const capture = new AudioWorkletNode(ctx, 'capture', {
     numberOfInputs: 1,
@@ -122,6 +129,7 @@ export async function openMicrophone(ctx: AudioContext, deviceId?: string): Prom
     track,
     label: track.label,
     deviceId: settings.deviceId ?? '',
+    isSubstitute,
     reportedLatencySec: settings.latency ?? 0,
     onLevel: (listener) => void (onLevel = listener),
     onEnded: (listener) => track.addEventListener('ended', listener),
