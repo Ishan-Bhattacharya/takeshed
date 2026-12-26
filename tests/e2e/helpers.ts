@@ -81,3 +81,70 @@ export async function addTrack(page: Page, kind: 'Audio' | 'Drums' | 'Synth' = '
   await button(page, 'Add track').click()
   await page.getByRole('menuitem', { name: kind }).click()
 }
+
+const STUDIO = '/src/app/useStudio.ts'
+type StudioModule = typeof import('../../src/app/useStudio')
+type Taped = { tape: { at: number; samples: Float32Array }[]; tapeReady: boolean }
+
+/** Keeps everything the app sends to the speakers, for heard and heardStarts. */
+export const tapeOutput = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as Taped
+    w.tape = []
+    const connect = AudioNode.prototype.connect as (...args: unknown[]) => unknown
+    const inputs = new WeakMap<BaseAudioContext, AudioNode>()
+    window.AudioContext = class extends AudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options)
+        const input = this.createGain()
+        inputs.set(this, input)
+        const code = `registerProcessor('tape', class extends AudioWorkletProcessor {
+          process([input]) { if (input[0]) this.port.postMessage({ at: currentFrame, samples: input[0].slice() }); return true } })`
+        void this.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))).then(() => {
+          const node = new AudioWorkletNode(this, 'tape')
+          // The browser's clock sometimes repeats a step and then catches up, though no sound is lost.
+          node.port.onmessage = ({ data }) => w.tape.push({ ...data, at: Math.max(data.at, (w.tape.at(-1)?.at ?? -Infinity) + 128) })
+          connect.call(input, node)
+          connect.call(node, this.destination)
+          w.tapeReady = true
+        })
+      }
+    }
+    AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+      const input = inputs.get(this.context)
+      if (input && args[0] === this.context.destination) connect.call(this, input)
+      return connect.apply(this, args)
+    } as typeof AudioNode.prototype.connect
+  })
+
+export const forgetTape = (page: Page) => page.evaluate(() => void ((window as unknown as Taped).tape.length = 0))
+
+/** What has been heard since forgetTape: its loudest sample, and how often it crosses zero each second. */
+export const heard = (page: Page) =>
+  page.evaluate(() => {
+    const samples = (window as unknown as Taped).tape.flatMap((block) => [...block.samples])
+    const peak = samples.reduce((most, x) => Math.max(most, Math.abs(x)), 0)
+    const loud = samples.filter((x) => Math.abs(x) > peak / 100)
+    const crossings = loud.filter((x, i) => i > 0 && x > 0 !== loud[i - 1]! > 0).length
+    return { peak, crossingsPerSec: (crossings / Math.max(1, loud.length)) * 48_000 }
+  })
+
+/** Seconds into the song at which each short sound begins, with its loudest sample. Only while playing. */
+export const heardStarts = (page: Page) =>
+  page.evaluate(async (path) => {
+    const { transport } = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+    const starts: { sec: number; peak: number }[] = []
+    let quietSince = -Infinity
+    for (const { at, samples } of (window as unknown as Taped).tape) {
+      samples.forEach((x, i) => {
+        const sec = (at + i) / 48_000 - transport.startedAtSec
+        if (Math.abs(x) > 0.02) {
+          if (sec - quietSince > 0.02) starts.push({ sec, peak: 0 })
+          quietSince = sec
+          const last = starts.at(-1)!
+          last.peak = Math.max(last.peak, Math.abs(x))
+        }
+      })
+    }
+    return starts
+  }, STUDIO)

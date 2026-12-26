@@ -17,7 +17,10 @@ import { isNoteClip, type Id, type Track } from '../model/project'
 import { secToBeats } from '../model/time'
 import { formatSec, formatShare } from './mixFormat'
 import { Slider } from './Slider'
+import { StepGrid } from './StepGrid'
 
+/** A step grid for more would be tedious to page through. */
+const MOST_DRUM_BARS = 4
 const KIT_NAMES: Record<Kit, string> = { dry: 'Dry', deep: 'Deep', crisp: 'Crisp' }
 const PRESET_NAMES: Record<Preset, string> = {
   bass: 'Bass',
@@ -62,7 +65,7 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
                 studio.setPattern(clip.id, { ...clip.pattern, bars }, null)
               }}
             >
-              {PATTERN_BARS.map((bars) => (
+              {PATTERN_BARS.filter((bars) => track.instrument!.type === 'synth' || bars <= MOST_DRUM_BARS).map((bars) => (
                 <option key={bars} value={bars}>
                   {bars === 1 ? '1 bar' : `${bars} bars`}
                 </option>
@@ -72,6 +75,9 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
         )}
         <SoundSettings studio={studio} trackId={track.id} instrument={track.instrument} disabled={disabled} />
       </div>
+      {clip && track.instrument.type === 'drums' && (
+        <StepGrid key={clip.id} studio={studio} state={state} track={track} clip={clip} disabled={disabled} />
+      )}
       {!clip && <p>This track has no clips. Press New clip, or double-click its lane.</p>}
     </section>
   )

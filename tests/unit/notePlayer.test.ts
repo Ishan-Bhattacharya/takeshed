@@ -110,3 +110,14 @@ test('a live note let go before the audio starts stays silent', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(ctx.sources).toHaveLength(0)
 })
+
+test('a drum tapped and let go before the audio starts is still heard, every time', async () => {
+  const live = new LiveNotes(ctx as unknown as AudioContext, () => out, sounds)
+  const drums = createTrack({ id: 'd', name: '', color: '', instrument: defaultInstrument('drums') })
+  for (let hits = 1; hits <= 2; hits++) {
+    live.on(drums, 1)
+    live.off('d', 1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(ctx.sources).toHaveLength(hits)
+  }
+})

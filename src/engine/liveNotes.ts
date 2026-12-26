@@ -30,6 +30,12 @@ export class LiveNotes {
   ) {}
 
   on(track: Track, pitch: number): void {
+    if (track.instrument?.type === 'drums') {
+      // Drums ring out on their own, so there is nothing to hold.
+      if (this.ctx.state === 'running') this.hit(track, pitch)
+      else void this.ctx.resume().then(() => this.hit(track, pitch))
+      return
+    }
     const key = keyOf(track.id, pitch)
     if (this.held.has(key)) return
     this.held.set(key, null)
@@ -58,23 +64,27 @@ export class LiveNotes {
     }
   }
 
-  private begin(key: string, track: Track, pitch: number): void {
-    const { ctx, sounds } = this
-    const { instrument } = track
-    if (!instrument) return
-    const gain = ctx.createGain()
+  private createVoice(track: Track, pitch: number): Voice {
+    const gain = this.ctx.createGain()
     gain.gain.value = velocityGain(NORMAL)
     gain.connect(this.outFor(track.id))
-    const voice = { track, pitch, gain, startAt: ctx.currentTime, queuedFrames: 0 }
-    this.held.set(key, voice)
-    if (instrument.type === 'drums') {
-      if (pitch === CLOSED_HAT || pitch === OPEN_HAT) {
-        if (this.openHat) fadeOut(this.openHat, ctx.currentTime, CUT_SEC)
-        this.openHat = pitch === OPEN_HAT ? gain : null
-      }
-      this.play(voice, sounds.drum(instrument.kit, pitch))
-      return
+    return { track, pitch, gain, startAt: this.ctx.currentTime, queuedFrames: 0 }
+  }
+
+  private hit(track: Track, pitch: number): void {
+    if (track.instrument?.type !== 'drums') return
+    const voice = this.createVoice(track, pitch)
+    if (pitch === CLOSED_HAT || pitch === OPEN_HAT) {
+      if (this.openHat) fadeOut(this.openHat, this.ctx.currentTime, CUT_SEC)
+      this.openHat = pitch === OPEN_HAT ? voice.gain : null
     }
+    this.play(voice, this.sounds.drum(track.instrument.kit, pitch))
+  }
+
+  private begin(key: string, track: Track, pitch: number): void {
+    const { ctx } = this
+    const voice = this.createVoice(track, pitch)
+    this.held.set(key, voice)
     this.queue(voice, PIECE_SEC)
     clearInterval(this.timer)
     this.timer = setInterval(() => {
