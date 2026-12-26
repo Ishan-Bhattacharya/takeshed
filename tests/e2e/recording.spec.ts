@@ -117,13 +117,22 @@ for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the 
   }
 })
 
-for (const music of ['the metronome', 'two tracks, one with a compressor']) test(`a take played along to ${music} lands on the beat`, async ({ page }) => {
+for (const music of ['the metronome', 'two tracks, one with a compressor', 'drums']) test(`a take played along to ${music} lands on the beat`, async ({ page }) => {
   await loopBack(page, 0.05)
   await page.goto('/')
   await expect(button(page, 'Play')).toBeVisible()
   expect(await calibrate(page)).toEqual({ ok: true, delaySec: expect.closeTo(0.05, 3) })
   if (music === 'the metronome') {
     await button(page, 'Metronome').click()
+  } else if (music === 'drums') {
+    await page.evaluate(async (path) => {
+      const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+      const RIM = 7
+      const notes = [0, 1, 2, 3].map((beat) => ({ id: String(beat), pitch: RIM, beat, lengthBeats: 0.25, velocity: 1 }))
+      const clip = { id: 'c', startBeat: 0, lengthBeats: 16, offsetBeats: 0, pattern: { bars: 1 as const, notes } }
+      const mix = { volumeDb: 0, pan: 0, muted: false, soloed: false, eq: { lowDb: 0, midDb: 0, midHz: 1000, highDb: 0 }, compressor: { on: false, thresholdDb: -24, ratio: 4 }, echo: { on: false, beats: 0.5 as const, feedback: 0.35, level: 0.3 }, reverb: 0 }
+      studio.dispatch({ type: 'addEmptyTrack', track: { id: 'd', name: 'Drums', color: '#c8553d', mix, instrument: { type: 'drums', kit: 'dry' }, clips: [clip] } })
+    }, STUDIO)
   } else {
     await importFiles(page, [beats('beats.wav', 4), beats('more.wav', 4)])
     await expect(clipOptions(page)).toHaveCount(2)

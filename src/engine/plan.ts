@@ -21,7 +21,7 @@ export interface PlannedClick {
   accent: boolean
 }
 
-interface Span {
+export interface Span {
   from: number
   to: number
 }
@@ -30,7 +30,7 @@ interface Span {
 const isAudible = (span: Span) => span.to - span.from > SAME_TIME_SEC
 
 /** What is left of the spans once the cover is taken out. */
-const without = (spans: Span[], cover: Span): Span[] =>
+export const without = (spans: Span[], cover: Span): Span[] =>
   spans
     .flatMap((span) => [
       { from: span.from, to: Math.min(span.to, cover.from) },

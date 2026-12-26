@@ -145,12 +145,18 @@ function hiss(seed: number): () => number {
   }
 }
 
+/** How long the whole sound lasts. */
+export function drumSec(kit: Kit, pitch: number): number {
+  const { tones = [], noise = [], bursts = [0] } = RECIPES[kit][HITS[pitch]!]
+  const fades = [...tones, ...noise].map((part) => part.fadeSec * FADES_KEPT)
+  return Math.min(MAX_SEC, bursts.at(-1)! + Math.max(...fades))
+}
+
 /** The whole sound, in mono. */
 export function drumHit(kit: Kit, pitch: number, sampleRate: number): Float32Array {
   const { tones = [], noise = [], bursts = [0], level } = RECIPES[kit][HITS[pitch]!]
   const lastBurst = bursts.at(-1)!
-  const longestSec = Math.max(...tones.map((part) => part.fadeSec), ...noise.map((part) => lastBurst + part.fadeSec))
-  const out = new Float32Array(Math.round(Math.min(MAX_SEC, longestSec * FADES_KEPT) * sampleRate))
+  const out = new Float32Array(Math.round(drumSec(kit, pitch) * sampleRate))
 
   for (const { hz, startHz = hz, dropSec = 1, fadeSec, gain } of tones) {
     let phase = 0

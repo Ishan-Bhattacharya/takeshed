@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import type { TrackMixChange } from '../../src/model/mix'
-import type { AudioClip, Project } from '../../src/model/project'
+import { defaultTrackMix, type TrackMixChange } from '../../src/model/mix'
+import type { Instrument, Note } from '../../src/model/notes'
+import type { AudioClip, Project, Track } from '../../src/model/project'
 import { BLANK, button, clipOptions, fakeMicrophone, importFiles, tone } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
@@ -11,6 +12,9 @@ interface Song {
   sound: 'click' | 'tones'
   clips: { beat: number; sec: number }[][]
   mixes?: TrackMixChange[]
+  /** Added after the others. */
+  instruments?: Track[]
+  bpm?: number
   /** What reading does after this many frames. */
   broken?: { how: 'throws' | 'ends' | 'silent'; afterFrames: number }
   noSuspend?: boolean
@@ -18,6 +22,28 @@ interface Song {
   /** Also play it, and compare. */
   compare?: boolean
 }
+
+const RIM = 7
+const drums: Instrument = { type: 'drums', kit: 'dry' }
+const pad: Instrument = { type: 'synth', preset: 'pad', brightness: 0.5, releaseSec: 1 }
+/** A track that repeats one bar of these notes. */
+const notesTrack = (index: number, instrument: Instrument, lengthBeats: number, notes: Omit<Note, 'id' | 'velocity'>[]): Track => ({
+  id: `t${index}`,
+  name: `Notes ${index}`,
+  color: '',
+  mix: defaultTrackMix,
+  instrument,
+  clips: [
+    {
+      id: `n${index}`,
+      startBeat: 0,
+      lengthBeats,
+      offsetBeats: 0,
+      pattern: { bars: 1, notes: notes.map((note, i) => ({ ...note, id: String(i), velocity: 1 })) },
+    },
+  ],
+})
+const hits = (pitch: number, beats: number[]) => beats.map((beat) => ({ pitch, beat, lengthBeats: 0.25 }))
 
 const run = (page: Page, song: Song) =>
   page.evaluate(async (song) => {
@@ -53,6 +79,7 @@ const run = (page: Page, song: Song) =>
         }),
       ),
     }
+    project = { ...project, bpm: song.bpm ?? 120, tracks: [...project.tracks, ...(song.instruments ?? [])] }
     song.mixes?.forEach((change, i) => (project = applyCommand(project, { type: 'setTrackMix', trackId: `t${i}`, change })))
     let mostRead = 0
     const read = async (_id: string, from: number, frames: number) => {
@@ -103,7 +130,8 @@ const run = (page: Page, song: Song) =>
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
     const tape = new AudioWorkletNode(ctx, 'tape', { channelCount: 2, channelCountMode: 'explicit' })
     const blocks: { at: number; sides: Float32Array[] }[] = []
-    tape.port.onmessage = ({ data }) => blocks.push(data)
+    // The browser's clock sometimes repeats a step and then catches up, though no sound is lost.
+    tape.port.onmessage = ({ data }) => blocks.push({ ...data, at: Math.max(data.at, (blocks.at(-1)?.at ?? -Infinity) + 128) })
     tape.connect(ctx.destination)
     const transport = new Transport(ctx, new Mixer(ctx, tape), read, () => (result.skipped = true))
     transport.setProject(project)
@@ -385,4 +413,50 @@ test('nothing to export, or a take in progress, disables Export', async ({ page 
   await expect(page.getByRole('status', { name: 'Recording status' })).toHaveText('Recording')
   await button(page, 'Record').click()
   await expect(button(page, 'Export')).toBeEnabled()
+})
+
+for (const bpm of [120, 97]) {
+  test(`a drum on every beat is at the right samples in the file at ${bpm} BPM`, async ({ page }) => {
+    const track = notesTrack(0, drums, 480, hits(RIM, [0, 1, 2, 3]))
+    const errors = await page.evaluate(
+      async ({ track, bpm }) => {
+        const load = (path: string) => import(/* @vite-ignore */ path)
+        const { renderMix } = (await load('/src/engine/render.ts')) as typeof import('../../src/engine/render')
+        const { createProject } = (await load('/src/model/project.ts')) as typeof import('../../src/model/project')
+        const options = { signal: new AbortController().signal, onProgress: () => {} }
+        const [left] = await renderMix({ ...createProject(), bpm, tracks: [track] }, async () => [], options)
+        const onset = (from: number) => {
+          let at = Math.max(0, Math.round(from) - 50)
+          while (Math.abs(left[at]!) < 0.1) at++
+          return at
+        }
+        const first = onset(0)
+        return Array.from({ length: 480 }, (_, beat) => onset((beat * 60 * 48_000) / bpm) - first - (beat * 60 * 48_000) / bpm)
+      },
+      { track, bpm },
+    )
+    expect(Math.max(...errors.map(Math.abs))).toBeLessThanOrEqual(1)
+  })
+}
+
+test('drums, synth and audio in the file match playback', async ({ page }) => {
+  const chord = [57, 60, 64].map((pitch) => ({ pitch, beat: 0.5, lengthBeats: 2 }))
+  const song: Song = {
+    sound: 'tones',
+    clips: [[{ beat: 0, sec: 1.8 }]],
+    instruments: [notesTrack(1, drums, 4, [...hits(0, [0, 2]), ...hits(1, [1, 3]), ...hits(4, [1.5])]), notesTrack(2, pad, 4, chord)],
+    mixes: [{ volumeDb: -6 }, { volumeDb: -6, compressor: { on: true } }, { volumeDb: -6, pan: 0.4, reverb: 0.3 }],
+    compare: true,
+  }
+  let result = await run(page, song)
+  // The same allowance as above for a busy computer.
+  for (let tries = 0; tries < 2 && 'skipped' in result && result.skipped; tries++) result = await run(page, song)
+  if ('failed' in result) throw new Error(result.failed)
+  expect(result.playedPeak).toBeGreaterThan(0.1)
+  expect(result.differenceDb).toBeLessThan(-60)
+})
+
+test('the file runs on until the last note has faded', async ({ page }) => {
+  const last = notesTrack(0, pad, 4, [{ pitch: 60, beat: 3, lengthBeats: 1 }])
+  expect(await run(page, { sound: 'tones', clips: [], instruments: [last] })).toMatchObject({ sec: expect.closeTo(3, 2) })
 })

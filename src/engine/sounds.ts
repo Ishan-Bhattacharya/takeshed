@@ -21,7 +21,7 @@ export class Sounds {
   private total = 0
 
   constructor(
-    private readonly sampleRate: number,
+    readonly sampleRate: number,
     private readonly maxBytes = MAX_BYTES,
   ) {}
 

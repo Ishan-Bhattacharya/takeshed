@@ -1,6 +1,8 @@
 import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
+import { LiveNotes } from '../engine/liveNotes'
 import { Mixer } from '../engine/mixer'
 import { ExportError } from '../engine/render'
+import { Sounds } from '../engine/sounds'
 import type { ReadAudio } from '../engine/streamPlayer'
 import { Transport } from '../engine/transport'
 import { clipEndBeat, findClip } from '../model/clips'
@@ -101,11 +103,14 @@ export function createStudio() {
     // Audio that could not be loaded has been reported already, so it just stays silent.
     return channels ? store.read(id, channels, from, frames) : []
   }
-  const transport = new Transport(ctx, mixer, readAudio, () => {
+  const sounds = new Sounds(ctx.sampleRate)
+  const liveNotes = new LiveNotes(ctx, (trackId) => mixer.input(trackId), sounds)
+  const onDropout = () => {
     if (dropoutReported) return
     dropoutReported = true
     addErrors(["Playback skipped, because the saved audio couldn't be read quickly enough."])
-  })
+  }
+  const transport = new Transport(ctx, mixer, readAudio, onDropout, sounds)
   const listeners = new Set<() => void>()
 
   let state: StudioState = {
@@ -564,6 +569,13 @@ export function createStudio() {
       update({ drawer })
     },
     setMix,
+    /** Plays a note by hand until noteOff. Drums ring out on their own. */
+    noteOn(trackId: Id, pitch: number) {
+      const track = state.project.tracks.find(({ id }) => id === trackId)
+      if (track && !state.isCalibrating) liveNotes.on(track, pitch)
+    },
+    noteOff: (trackId: Id, pitch: number) => liveNotes.off(trackId, pitch),
+    allNotesOff: () => liveNotes.allOff(),
     /** The loudest recent sample of a track or of the whole mix, where 1 is full scale. */
     peak(id: Id | 'master') {
       return id === 'master' ? masterPeak() : mixer.peak(id)
