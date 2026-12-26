@@ -74,3 +74,13 @@ test('a skip while the device is starting is filled but not reported', () => {
   expect(stored).toHaveLength(40 * 128)
   expect(reply('endFrame')).toMatchObject({ skippedFrames: 0 })
 })
+
+test('a clock that repeats a step and then catches up adds no silence', () => {
+  send({ sink })
+  // Every block arrives, but the 35th carries the time of the one before it.
+  for (let i = 0; i < 400; i++) block((i === 34 ? 33 : i) * 128)
+  send({ stop: true })
+  expect(stored).toHaveLength(400 * 128)
+  expect(stored[350 * 128]).toBeCloseTo((350 * 128) / 1e6, 7)
+  expect(reply('endFrame')).toEqual({ endFrame: 400 * 128, skippedFrames: 0 })
+})

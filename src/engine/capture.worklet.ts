@@ -28,7 +28,7 @@ class CaptureProcessor extends AudioWorkletProcessor {
   private peaks = new Float32Array(PEAKS_PER_MESSAGE)
   private peakFrames = 0
   private firstFrame = 0
-  /** Clock time just after the last block taken. */
+  /** Clock time at which the audio taken so far ends. */
   private endFrame = 0
   private skippedFrames = 0
 
@@ -56,7 +56,8 @@ class CaptureProcessor extends AudioWorkletProcessor {
     if (this.started) this.fillGap()
     // Once a take is running, a missing block counts as silence, so that everything after it stays in time.
     const samples = input ?? new Float32Array(128)
-    this.endFrame = currentFrame + samples.length
+    // Counted, not read from the clock, which can repeat a step and then catch up without losing any audio.
+    this.endFrame += samples.length
     this.measure(samples)
     if (this.sink) this.store(samples, this.sink)
     return true
@@ -67,6 +68,7 @@ class CaptureProcessor extends AudioWorkletProcessor {
     const missing = currentFrame - this.endFrame
     if (missing <= 0) return
     if (this.endFrame - this.firstFrame >= SETTLING_FRAMES) this.skippedFrames += missing
+    this.endFrame += missing
     const silence = new Float32Array(missing)
     this.measure(silence)
     this.store(silence, this.sink!)
