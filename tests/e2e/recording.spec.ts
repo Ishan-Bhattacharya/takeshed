@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { button, clipOptions, fakeMicrophone, storedFiles } from './helpers'
+import { beats, button, clipOptions, fakeMicrophone, importFiles, storedFiles } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
 
@@ -116,18 +116,28 @@ for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the 
   }
 })
 
-test('recorded clicks land on the beat', async ({ page }) => {
+for (const music of ['the metronome', 'two tracks, one with a compressor']) test(`a take played along to ${music} lands on the beat`, async ({ page }) => {
   await loopBack(page, 0.05)
   await page.goto('/')
   await expect(button(page, 'Play')).toBeVisible()
   expect(await calibrate(page)).toEqual({ ok: true, delaySec: expect.closeTo(0.05, 3) })
-  await button(page, 'Metronome').click()
+  if (music === 'the metronome') {
+    await button(page, 'Metronome').click()
+  } else {
+    await importFiles(page, [beats('beats.wav', 4), beats('more.wav', 4)])
+    await expect(clipOptions(page)).toHaveCount(2)
+    await page.evaluate(async (path) => {
+      const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+      const [track] = studio.getState().project.tracks
+      studio.dispatch({ type: 'setTrackMix', trackId: track!.id, change: { compressor: { on: true } } })
+    }, STUDIO)
+  }
   await recordFor(page, 3200)
   const errorsMs = await page.evaluate(
     async (paths) => {
       const studio = ((await import(/* @vite-ignore */ paths.studio)) as StudioModule).getStudio()
       const { createPcmStore } = (await import(/* @vite-ignore */ paths.store)) as typeof import('../../src/storage/pcmStore')
-      const clip = studio.getState().project.tracks[0]!.clips[0]!
+      const clip = studio.getState().project.tracks.at(-1)!.clips[0]!
       const [samples] = await createPcmStore().read(clip.assetId, 1, 0, 1e9)
       const errors: number[] = []
       for (let beat = 0; beat * 0.5 + 0.2 < clip.durationSec; beat++) {
@@ -459,4 +469,28 @@ test('a mix change during a cancelled take is one step, and other edits stay blo
   expect(await read()).toEqual([0])
   await run('undo')
   expect(await read()).toEqual([])
+})
+
+test('volume can be changed during a take, and undoing the take keeps it', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Add track').click()
+  const mix = (volumeDb?: number) =>
+    page.evaluate(
+      async ({ path, volumeDb }) => {
+        const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+        const { id } = studio.getState().project.tracks[0]!
+        if (volumeDb !== undefined) studio.dispatch({ type: 'setTrackMix', trackId: id, change: { volumeDb } })
+        return studio.getState().project.tracks.map((track) => track.mix.volumeDb)
+      },
+      { path: STUDIO, volumeDb },
+    )
+  const done = recordFor(page, 1000)
+  await expect(status(page)).toHaveText(/^Recording/)
+  expect(await mix(-12)).toEqual([-12, 0])
+  await done
+  await expect(clipOptions(page)).toHaveCount(1)
+  await studioStep(page, 'undo')
+  expect(await mix()).toEqual([-12])
+  await studioStep(page, 'undo')
+  expect(await mix()).toEqual([0])
 })

@@ -2,9 +2,8 @@ import type { Page } from '@playwright/test'
 
 export const BLANK = '/tests/e2e/blank.html'
 
-/** A mono 16-bit WAV holding a quiet 220 Hz tone. */
-export function toneWav(seconds: number, rate = 8000): Buffer {
-  const frames = seconds * rate
+/** A mono 16-bit WAV of what the function gives for each frame. */
+function monoWav(frames: number, rate: number, sample: (frame: number) => number): Buffer {
   const wav = Buffer.alloc(44 + frames * 2)
   wav.write('RIFF', 0)
   wav.writeUInt32LE(36 + frames * 2, 4)
@@ -18,9 +17,20 @@ export function toneWav(seconds: number, rate = 8000): Buffer {
   wav.writeUInt16LE(16, 34)
   wav.write('data', 36)
   wav.writeUInt32LE(frames * 2, 40)
-  for (let i = 0; i < frames; i++) wav.writeInt16LE(Math.sin((i / rate) * 220 * 2 * Math.PI) * 8000, 44 + i * 2)
+  for (let i = 0; i < frames; i++) wav.writeInt16LE(sample(i) * 32_767, 44 + i * 2)
   return wav
 }
+
+/** A quiet 220 Hz tone. */
+export const toneWav = (seconds: number, rate = 8000): Buffer =>
+  monoWav(seconds * rate, rate, (i) => Math.sin((i / rate) * 220 * 2 * Math.PI) * 0.244)
+
+/** A short beep on every beat at 120 BPM. */
+export const beats = (name: string, seconds: number) => ({
+  name,
+  mimeType: 'audio/wav',
+  buffer: monoWav(seconds * 48_000, 48_000, (i) => (i % 24_000 < 960 ? Math.sin((i % 24_000) * 0.13) * 0.6 : 0)),
+})
 
 export const tone = (name = 'tone.wav', seconds = 1) => ({ name, mimeType: 'audio/wav', buffer: toneWav(seconds) })
 

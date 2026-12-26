@@ -15,9 +15,14 @@ const clip = (change: Partial<PlannedClip> = {}): PlannedClip => ({
 })
 
 let ctx: FakeContext
+const outs: string[] = []
+const outFor = (trackId: string) => {
+  outs.push(trackId)
+  return {} as AudioNode
+}
 let onDropout: ReturnType<typeof vi.fn<() => void>>
 const player = (read: ReadAudio) =>
-  new StreamPlayer(ctx as unknown as BaseAudioContext, {} as AudioNode, read, onDropout)
+  new StreamPlayer(ctx as unknown as BaseAudioContext, outFor, read, onDropout)
 
 beforeEach(() => {
   ctx = new FakeContext()
@@ -32,6 +37,14 @@ test('blocks follow each other exactly, from the right place in the file', async
   expect(ctx.sources.map((s) => s.startedAt)).toEqual([1.05, 3.05, 5.05].map((t) => expect.closeTo(t, 9)))
   expect(ctx.sources.map((s) => Math.round(s.first * 1e6))).toEqual([24_000, 120_000, 216_000])
   expect(ctx.sources.map((s) => s.duration)).toEqual([2, 2, 1])
+})
+
+test('each track plays into its own output', async () => {
+  outs.length = 0
+  const p = player(readRamp)
+  await p.prepare([clip({ durationSec: 1 }), clip({ trackId: 't2', durationSec: 1 })])
+  p.start(0)
+  expect(outs.sort()).toEqual(['t1', 't2'])
 })
 
 test('only a few seconds are held at once', async () => {

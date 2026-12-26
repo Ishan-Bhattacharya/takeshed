@@ -10,7 +10,7 @@ test('audio played in blocks matches the original, sample for sample', async ({ 
     const ctx = new OfflineAudioContext(1, rate * 6, rate)
     const player = new StreamPlayer(
       ctx,
-      ctx.destination,
+      () => ctx.destination,
       async (_id, from, frames) => [source.slice(from, from + frames)],
       () => {},
     )
@@ -62,7 +62,7 @@ test('cuts make no jump, and an unmoved split renders identically to the origina
     const render = async (project: Project) => {
       const ctx = new OfflineAudioContext(1, rate * 6, rate)
       const read = async (_id: string, from: number, frames: number) => [tone.slice(from, from + frames)]
-      const player = new StreamPlayer(ctx, ctx.destination, read, () => {})
+      const player = new StreamPlayer(ctx, () => ctx.destination, read, () => {})
       await player.prepare(planClips(project, 0))
       player.start(0)
       await player.pump()

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Transport } from '../../src/engine/transport'
 import { defaultTrackMix } from '../../src/model/mix'
-import { createProject, type Project } from '../../src/model/project'
+import { createProject, createTrack, type Project } from '../../src/model/project'
 import { secToBeats } from '../../src/model/time'
 import { FakeContext, readRamp } from './fakeAudio'
 
@@ -21,6 +21,8 @@ const p: Project = {
 let ctx: FakeContext
 let t: Transport
 const onDropout = vi.fn()
+const trackOut = {} as AudioNode
+const mixer = { setProject: vi.fn(), input: () => trackOut }
 
 /** Moves the audio clock and the timers forward together. */
 async function advance(sec: number) {
@@ -40,7 +42,8 @@ const liveFrom = () => (Math.min(...live().map((s) => s.first)) * 1e6) / 48_000
 beforeEach(() => {
   vi.useFakeTimers()
   ctx = new FakeContext()
-  t = new Transport(ctx as unknown as AudioContext, readRamp, onDropout)
+  mixer.setProject.mockClear()
+  t = new Transport(ctx as unknown as AudioContext, mixer, readRamp, onDropout)
   t.setProject(p)
 })
 
@@ -191,7 +194,8 @@ test('count-in: position holds, clicks sound, clips wait', async () => {
   expect(ctx.clickTimes).toEqual([0.05, 0.55, 1.05, 1.55].map((at) => expect.closeTo(at, 5)))
   await advance(1.5)
   expect(t.positionSec).toBe(2)
-  expect(live()[0]!.startedAt).toBeCloseTo(from, 5)
+  // The mixer holds audio back by 6 ms, so it sets off early.
+  expect(live()[0]!.startedAt).toBeCloseTo(from - 0.006, 5)
   await advance(1.55)
   expect(t.positionSec).toBeCloseTo(3, 1)
   expect(ctx.clickTimes).toHaveLength(4)
@@ -203,5 +207,31 @@ test('a silent track is left out of that run only', async () => {
   expect(live()).toEqual([])
   t.stop()
   await t.play()
+  expect(live().length).toBeGreaterThan(0)
+})
+
+test('mix changes and empty tracks reach the mixer without restarting playback', async () => {
+  await t.play()
+  await advance(1)
+  const before = [...ctx.sources]
+  const track = p.tracks[0]!
+  const changed: Project = {
+    ...p,
+    tracks: [{ ...track, mix: { ...track.mix, volumeDb: -6 } }, createTrack({ id: 'new', name: '', color: '' })],
+  }
+  t.setProject(changed)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mixer.setProject).toHaveBeenLastCalledWith(changed)
+  expect(ctx.sources).toEqual(before)
+  expect(live()).toEqual(before)
+})
+
+test('moving a clip still restarts playback', async () => {
+  await t.play()
+  await advance(1)
+  const track = p.tracks[0]!
+  t.setProject({ ...p, tracks: [{ ...track, clips: [{ ...track.clips[0]!, startBeat: 1 }] }] })
+  expect(live()).toEqual([])
+  await vi.advanceTimersByTimeAsync(0)
   expect(live().length).toBeGreaterThan(0)
 })

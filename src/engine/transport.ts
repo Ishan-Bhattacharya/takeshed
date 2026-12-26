@@ -1,5 +1,6 @@
 import type { Id, Project } from '../model/project'
 import { beatsToSec, secToBeats } from '../model/time'
+import { MIXER_DELAY_SEC, type Mixer } from './mixer'
 import { planClicks, planClips } from './plan'
 import { scheduleClick } from './schedule'
 import { StreamPlayer, type ReadAudio } from './streamPlayer'
@@ -12,6 +13,14 @@ const TIMER_MS = 25
 export interface PlayOptions {
   countInBeats?: number
   silentTrackId?: Id | null
+}
+
+/** Whether both would schedule the same clips, however they are mixed. */
+function isSameSound(a: Project, b: Project): boolean {
+  if (a.tracks === b.tracks) return true
+  const sounding = (project: Project) => project.tracks.filter((track) => track.clips.length > 0)
+  const [before, after] = [sounding(a), sounding(b)]
+  return before.length === after.length && before.every(({ id, clips }, i) => id === after[i]!.id && clips === after[i]!.clips)
 }
 
 export class Transport {
@@ -34,6 +43,7 @@ export class Transport {
 
   constructor(
     private readonly ctx: AudioContext,
+    private readonly mixer: Pick<Mixer, 'setProject' | 'input'>,
     private readonly read: ReadAudio,
     private readonly onDropout: () => void,
   ) {}
@@ -56,13 +66,14 @@ export class Transport {
     return this.playing && Number.isFinite(this.startedAt) ? Math.max(0, this.startedAt - this.ctx.currentTime) : 0
   }
 
-  /** Keeps the current beat when the tempo changes, playing or not. */
+  /** Keeps the current beat when the tempo changes, playing or not. Mix changes don't interrupt playback. */
   setProject(project: Project): void {
     const previous = this.project
     this.project = project
+    this.mixer.setProject(project)
     if (!previous) return
     const tempoChanged = previous.bpm !== project.bpm
-    if (!tempoChanged && previous.tracks === project.tracks) return
+    if (!tempoChanged && isSameSound(previous, project)) return
     const position = this.positionSec
     this.moveTo(tempoChanged ? beatsToSec(secToBeats(position, previous.bpm), project.bpm) : position)
   }
@@ -112,7 +123,7 @@ export class Transport {
   private async startAudio(countInBeats = 0): Promise<void> {
     if (!this.project) return
     const run = ++this.run
-    const player = new StreamPlayer(this.ctx, this.ctx.destination, this.read, this.onDropout)
+    const player = new StreamPlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.read, this.onDropout)
     this.player = player
     this.startedAt = Infinity
     this.playing = true
@@ -129,7 +140,8 @@ export class Transport {
       (_, i) => this.startedAt - beatsToSec(countInBeats - i, bpm),
     )
     this.clicksPlannedToSec = this.anchorSec
-    player.start(this.startedAt)
+    // The mixer holds everything back by this much.
+    player.start(this.startedAt - MIXER_DELAY_SEC)
     this.replaceClickOut()
     this.queueCountIn()
     this.tick()

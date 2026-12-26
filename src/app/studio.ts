@@ -1,4 +1,5 @@
 import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
+import { Mixer } from '../engine/mixer'
 import { Transport } from '../engine/transport'
 import { clipEndBeat, findClip } from '../model/clips'
 import { applyCommand, type Command } from '../model/commands'
@@ -83,8 +84,10 @@ export function createStudio() {
   const channelCounts = new Map<Id, number>()
   const waitingFiles: File[] = []
   let dropoutReported = false
+  const mixer = new Mixer(ctx, ctx.destination)
   const transport = new Transport(
     ctx,
+    mixer,
     async (id, from, frames) => {
       const channels = channelCounts.get(id)
       // Audio that could not be loaded has been reported already, so it just stays silent.

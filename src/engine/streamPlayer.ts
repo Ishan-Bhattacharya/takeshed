@@ -12,6 +12,7 @@ const CATCH_UP_SEC = 0.01
 const FADE_SEC = 0.002
 
 interface Voice {
+  trackId: Id
   assetId: Id
   /** Frames after the start of playback. */
   startFrame: number
@@ -24,6 +25,7 @@ interface Voice {
 }
 
 interface Block {
+  trackId: Id
   startFrame: number
   channels: Float32Array[]
 }
@@ -38,7 +40,7 @@ export class StreamPlayer {
 
   constructor(
     private readonly ctx: BaseAudioContext,
-    private readonly out: AudioNode,
+    private readonly outFor: (trackId: Id) => AudioNode,
     private readonly read: ReadAudio,
     private readonly onDropout: () => void,
   ) {}
@@ -48,6 +50,7 @@ export class StreamPlayer {
     this.voices = planned.map((clip) => {
       const startFrame = toFrames(clip.delaySec)
       return {
+        trackId: clip.trackId,
         assetId: clip.assetId,
         startFrame,
         offsetFrame: toFrames(clip.offsetSec),
@@ -112,7 +115,7 @@ export class StreamPlayer {
     if (length < frames) voice.requested = voice.frames
     if (length === 0) return
     this.fade(voice, at, channels)
-    const block = { startFrame: voice.startFrame + at, channels }
+    const block = { trackId: voice.trackId, startFrame: voice.startFrame + at, channels }
     if (this.startAt === null) this.ready.push(block)
     else this.schedule(block)
   }
@@ -131,7 +134,7 @@ export class StreamPlayer {
     }
   }
 
-  private schedule({ startFrame, channels }: Block): void {
+  private schedule({ trackId, startFrame, channels }: Block): void {
     const { ctx } = this
     const at = this.startAt! + startFrame / ctx.sampleRate
     const isLate = at < ctx.currentTime
@@ -143,7 +146,7 @@ export class StreamPlayer {
     channels.forEach((samples, i) => buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, i))
     const source = ctx.createBufferSource()
     source.buffer = buffer
-    source.connect(this.out)
+    source.connect(this.outFor(trackId))
     source.onended = () => this.playing.delete(source)
     this.playing.add(source)
     source.start(at + skip, skip)
