@@ -150,3 +150,22 @@ test('the metronome clicks once per beat, only when on', async () => {
   beats.forEach((beat, i) => expect(beat).toBeCloseTo(i, 5))
   expect(beats.length).toBeGreaterThanOrEqual(4)
 })
+
+test('a busy page does not lose clicks', async () => {
+  t.setMetronome(true)
+  await t.play()
+  advance(0.4)
+  // Timers are blocked for 200 ms while the audio clock keeps going, across beat 1 at 0.5 s.
+  ctx.currentTime += 0.2
+  advance(0.5)
+  const beats = ctx.clickTimes.map((at) => Math.round((at - 0.05) / 0.5))
+  expect(beats).toEqual([0, 1, 2])
+})
+
+test('turning the metronome on mid-play catches the very next beat', async () => {
+  await t.play()
+  advance(0.5)
+  t.setMetronome(true)
+  advance(0.1)
+  expect(ctx.clickTimes[0]).toBeCloseTo(0.55, 5)
+})

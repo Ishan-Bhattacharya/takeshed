@@ -13,7 +13,7 @@ const decode = vi.fn(async (data: ArrayBuffer) => {
   if (text === 'bad') throw new DOMException('', 'EncodingError')
   return { duration: 2.5, numberOfChannels: 2 } as AudioBuffer
 })
-const assets = { put: vi.fn(async (_id: string, _data: Blob) => {}), get: vi.fn(async () => null) }
+const assets = { put: vi.fn(async (_id: string, _data: Blob) => {}), get: vi.fn(async () => null), keepOnly: vi.fn(async () => {}) }
 const deps = { decode, assets, firstColorIndex: 0 }
 
 beforeEach(() => {

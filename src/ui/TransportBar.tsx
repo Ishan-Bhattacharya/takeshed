@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Studio, StudioState } from '../app/studio'
+import { MAX_BPM, MIN_BPM } from '../model/commands'
 import type { SaveStatus } from '../storage/autosave'
 import { formatPosition } from './formatPosition'
 
@@ -95,10 +96,16 @@ function Tempo({ bpm, onChange }: { bpm: number; onChange(bpm: number): void }) 
       <input
         type="number"
         aria-label="Tempo"
-        min={40}
-        max={240}
+        min={MIN_BPM}
+        max={MAX_BPM}
         value={draft ?? String(bpm)}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          const text = event.target.value
+          setDraft(text)
+          // Apply usable values at once; half-typed ones wait for Enter or leaving the field.
+          const value = Number(text)
+          if (value >= MIN_BPM && value <= MAX_BPM) onChange(value)
+        }}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === 'Enter') commit()

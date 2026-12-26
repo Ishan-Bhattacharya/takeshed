@@ -4,6 +4,8 @@ const PORT = 5199
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  fullyParallel: true,
+  workers: 3,
   outputDir: 'test-results',
   use: { baseURL: `http://localhost:${PORT}` },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

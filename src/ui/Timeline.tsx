@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import { PEAKS_PER_SEC } from '../app/peaks'
 import type { Studio, StudioState } from '../app/studio'
 import { projectEndSec } from '../engine/plan'
 import { beatsToSec, secToBeats } from '../model/time'
-import { peaksFor, PEAKS_PER_SEC } from './peaks'
 
 export const HEADS_WIDTH = 224
 export const RULER_HEIGHT = 34
@@ -20,7 +20,10 @@ interface Props {
 export function Timeline({ studio, state, board }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState({ width: 0, height: 0 })
-  const { project, isPlaying } = state
+  /** False once the user scrolls the playhead out of view, until it is back in view or moved. */
+  const following = useRef(true)
+  const lastScrollLeft = useRef(0)
+  const { project, isPlaying, revealCount } = state
 
   const endBeats = secToBeats(projectEndSec(project), project.bpm)
   const bars = Math.max(MIN_BARS, Math.ceil(endBeats / project.beatsPerBar) + 8)
@@ -77,9 +80,8 @@ export function Timeline({ studio, state, board }: Props) {
         g.roundRect(left, y, Math.max(2, clipWidth), h, 4)
         g.fill()
 
-        const buffer = studio.buffers.get(clip.assetId)
-        if (!buffer) continue
-        const peaks = peaksFor(buffer)
+        const peaks = studio.peaks.get(clip.assetId)
+        if (!peaks) continue
         g.fillStyle = color('--wave')
         const from = Math.max(0, Math.ceil(left))
         const to = Math.min(width, left + clipWidth)
@@ -119,29 +121,60 @@ export function Timeline({ studio, state, board }: Props) {
     g.fill()
   }, [board, project, studio, view])
 
+  const playheadX = useCallback(
+    () => secToBeats(studio.transport.positionSec, project.bpm) * PX_PER_BEAT,
+    [project.bpm, studio],
+  )
+  const isPlayheadVisible = useCallback(() => {
+    const x = playheadX() - board.current!.scrollLeft
+    return x >= 0 && x <= view.width
+  }, [board, playheadX, view.width])
+
+  const revealPlayhead = useCallback(() => {
+    if (view.width === 0 || isPlayheadVisible()) return
+    const element = board.current!
+    element.scrollLeft = Math.max(0, playheadX() - PX_PER_BEAT)
+    // Read back, because the browser limits it to the scrollable range.
+    lastScrollLeft.current = element.scrollLeft
+  }, [board, isPlayheadVisible, playheadX, view.width])
+
+  const reveal = useRef(revealPlayhead)
+  useEffect(() => {
+    reveal.current = revealPlayhead
+  }, [revealPlayhead])
+  useEffect(() => {
+    following.current = true
+    reveal.current()
+  }, [revealCount])
+
   // Any state change can alter what is drawn, including a seek while stopped.
   useEffect(draw, [draw, state])
 
   useEffect(() => {
     const element = board.current!
-    element.addEventListener('scroll', draw)
-    return () => element.removeEventListener('scroll', draw)
-  }, [board, draw])
+    const onScroll = () => {
+      if (element.scrollLeft !== lastScrollLeft.current) {
+        lastScrollLeft.current = element.scrollLeft
+        following.current = isPlayheadVisible()
+      }
+      draw()
+    }
+    element.addEventListener('scroll', onScroll)
+    return () => element.removeEventListener('scroll', onScroll)
+  }, [board, draw, isPlayheadVisible])
 
   useEffect(() => {
     if (!isPlaying) return
     let frame = 0
     const tick = () => {
-      const element = board.current!
-      const x = secToBeats(studio.transport.positionSec, project.bpm) * PX_PER_BEAT
-      const wasInView = x - element.scrollLeft
-      if (wasInView > view.width && wasInView < view.width + PX_PER_BEAT) element.scrollLeft = x - PX_PER_BEAT
+      if (isPlayheadVisible()) following.current = true
+      else if (following.current) revealPlayhead()
       draw()
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [board, draw, isPlaying, project.bpm, studio, view.width])
+  }, [draw, isPlayheadVisible, isPlaying, revealPlayhead])
 
   const seekToPointer = (event: MouseEvent<HTMLCanvasElement>) => {
     const x = event.clientX - event.currentTarget.getBoundingClientRect().left + board.current!.scrollLeft

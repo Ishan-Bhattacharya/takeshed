@@ -4,7 +4,8 @@ import { planClicks, planClips } from './plan'
 import { scheduleClick, scheduleClips } from './schedule'
 
 const START_DELAY_SEC = 0.05
-const CLICK_LOOKAHEAD_SEC = 0.1
+// Long enough to ride out a busy page. Stopping silences whatever is already queued.
+const CLICK_LOOKAHEAD_SEC = 0.3
 const CLICK_TIMER_MS = 25
 
 export class Transport {
@@ -70,8 +71,12 @@ export class Transport {
   }
 
   setMetronome(on: boolean): void {
+    if (on === this.metronomeOn) return
     this.metronomeOn = on
-    if (!on && this.playing) this.replaceClickOut()
+    if (!this.playing) return
+    this.replaceClickOut()
+    this.clicksPlannedToSec = this.positionSec
+    this.queueClicks()
   }
 
   private moveTo(sec: number): void {

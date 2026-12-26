@@ -15,13 +15,24 @@ export function App() {
 
   useEffect(() => {
     if (!ready) return
+    // A button reached with the keyboard keeps Space for itself; one just clicked with the mouse does not.
+    let usingPointer = false
+    const onPointer = () => {
+      usingPointer = true
+    }
     const onKey = (event: KeyboardEvent) => {
+      if (event.code === 'Tab') usingPointer = false
       if (event.code !== 'Space' || event.repeat || isTyping(event.target)) return
+      if (event.target instanceof HTMLButtonElement && !usingPointer) return
       event.preventDefault()
       void studio.togglePlay()
     }
+    window.addEventListener('pointerdown', onPointer)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onPointer)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [ready, studio])
 
   if (state.phase === 'loading') return <Notice title="Opening your project…" />

@@ -32,6 +32,10 @@ export interface Project {
   assets: Record<Id, AudioAsset>
 }
 
+/** Audio that at least one clip still plays. */
+export const usedAssetIds = (project: Project): Set<Id> =>
+  new Set(project.tracks.flatMap((track) => track.clips.map((clip) => clip.assetId)))
+
 export function createProject(name = 'Untitled'): Project {
   return {
     schemaVersion: 1,
