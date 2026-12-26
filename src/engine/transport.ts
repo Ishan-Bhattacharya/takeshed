@@ -139,7 +139,7 @@ export class Transport {
     const planned = planClips(this.project, this.anchorSec)
     await player.prepare(planned.filter((clip) => clip.trackId !== this.silentTrackId))
     if (run !== this.run) return
-    const notes = new NotePlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.sounds)
+    const notes = new NotePlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.sounds, this.onDropout)
     notes.setProject(this.project)
     notes.prepare(this.anchorSec)
 

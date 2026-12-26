@@ -1,0 +1,162 @@
+import type { Studio, StudioState } from '../app/studio'
+import {
+  defaultInstrument,
+  KITS,
+  PATTERN_BARS,
+  PRESET_RELEASE_SEC,
+  PRESETS,
+  SYNTH_LIMITS,
+  type Instrument,
+  type Kit,
+  type NoteClip,
+  type Pattern,
+  type Preset,
+  type Synth,
+} from '../model/notes'
+import { isNoteClip, type Id, type Track } from '../model/project'
+import { secToBeats } from '../model/time'
+import { formatSec, formatShare } from './mixFormat'
+import { Slider } from './Slider'
+
+const KIT_NAMES: Record<Kit, string> = { dry: 'Dry', deep: 'Deep', crisp: 'Crisp' }
+const PRESET_NAMES: Record<Preset, string> = {
+  bass: 'Bass',
+  pluck: 'Pluck',
+  keys: 'Keys',
+  lead: 'Lead',
+  pad: 'Pad',
+  organ: 'Organ',
+}
+
+export function NotesPanel({ studio, state }: { studio: Studio; state: StudioState }) {
+  const track = state.project.tracks.find(({ id }) => id === state.selectedTrackId)
+  if (!track?.instrument) {
+    return (
+      <section className="drawer notes" aria-label="Notes">
+        <p>Choose a drum or synth track to edit its notes.</p>
+      </section>
+    )
+  }
+  const disabled = state.recording !== 'off' || state.isCalibrating
+  const clip = clipToEdit(track, state.editedClipId)
+  const addClip = () => {
+    // The small nudge stops rounding error from picking the bar before the one we are on.
+    studio.addNoteClip(track.id, secToBeats(studio.transport.positionSec, state.project.bpm) + 1e-6)
+  }
+  return (
+    <section className="drawer notes" aria-label="Notes">
+      <div className="notes-bar">
+        <h2 style={{ borderLeftColor: track.color }}>{track.name}</h2>
+        {clip && <span className="notes-clip">Clip at bar {Math.floor(clip.startBeat / state.project.beatsPerBar) + 1}</span>}
+        <button type="button" disabled={disabled} title="Add a clip at the playhead" onClick={addClip}>
+          New clip
+        </button>
+        {clip && (
+          <label>
+            Pattern
+            <select
+              value={clip.pattern.bars}
+              disabled={disabled}
+              onChange={(event) => {
+                const bars = Number(event.target.value) as Pattern['bars']
+                studio.setPattern(clip.id, { ...clip.pattern, bars }, null)
+              }}
+            >
+              {PATTERN_BARS.map((bars) => (
+                <option key={bars} value={bars}>
+                  {bars === 1 ? '1 bar' : `${bars} bars`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <SoundSettings studio={studio} trackId={track.id} instrument={track.instrument} disabled={disabled} />
+      </div>
+      {!clip && <p>This track has no clips. Press New clip, or double-click its lane.</p>}
+    </section>
+  )
+}
+
+/** Clicking the timeline clears the selection, so the clip chosen last stays open. */
+function clipToEdit(track: Track, editedClipId: Id | null): NoteClip | undefined {
+  const clips = track.clips.filter(isNoteClip)
+  return clips.find(({ id }) => id === editedClipId) ?? clips[0]
+}
+
+interface SoundProps {
+  studio: Studio
+  trackId: Id
+  instrument: Instrument
+  disabled: boolean
+}
+
+function SoundSettings({ studio, trackId, instrument, disabled }: SoundProps) {
+  if (instrument.type === 'drums') {
+    return (
+      <label>
+        Kit
+        <select
+          value={instrument.kit}
+          disabled={disabled}
+          onChange={(event) =>
+            studio.setInstrument(trackId, { type: 'drums', kit: event.target.value as Kit }, 'kit', null)
+          }
+        >
+          {KITS.map((kit) => (
+            <option key={kit} value={kit}>
+              {KIT_NAMES[kit]}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+  const set = (change: Partial<Synth>, setting: string, drag: number | null) =>
+    studio.setInstrument(trackId, { ...instrument, ...change }, setting, drag)
+  const { brightness: initialBrightness } = defaultInstrument('synth') as Synth
+  const [minBrightness, maxBrightness] = SYNTH_LIMITS.brightness
+  const [minRelease, maxRelease] = SYNTH_LIMITS.releaseSec
+  return (
+    <>
+      <label>
+        Sound
+        <select
+          value={instrument.preset}
+          disabled={disabled}
+          onChange={(event) => {
+            const preset = event.target.value as Preset
+            set({ preset, releaseSec: PRESET_RELEASE_SEC[preset] }, 'preset', null)
+          }}
+        >
+          {PRESETS.map((preset) => (
+            <option key={preset} value={preset}>
+              {PRESET_NAMES[preset]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Slider
+        label="Brightness"
+        value={instrument.brightness}
+        min={minBrightness}
+        max={maxBrightness}
+        step={0.05}
+        reset={initialBrightness}
+        format={formatShare}
+        disabled={disabled}
+        onChange={(brightness, drag) => set({ brightness }, 'brightness', drag)}
+      />
+      <Slider
+        label="Release"
+        value={instrument.releaseSec}
+        min={minRelease}
+        max={maxRelease}
+        step={0.01}
+        reset={PRESET_RELEASE_SEC[instrument.preset]}
+        format={(sec) => (sec < 0.1 ? `${sec.toFixed(2)} s` : formatSec(sec))}
+        disabled={disabled}
+        onChange={(releaseSec, drag) => set({ releaseSec }, 'release', drag)}
+      />
+    </>
+  )
+}

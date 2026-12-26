@@ -1,7 +1,8 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Studio, StudioState } from '../app/studio'
 import { clipDurationSec, clipLengthBeats, findClip } from '../model/clips'
-import { isAudioClip, type Id, type Project } from '../model/project'
+import { trackKind } from '../model/notes'
+import { isAudioClip, type Clip, type Id, type Project } from '../model/project'
 import { beatsToSec } from '../model/time'
 import { CLIP_HEIGHT, CLIP_INSET, PX_PER_BEAT, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 import { formatPosition } from './formatPosition'
@@ -15,6 +16,12 @@ interface Props {
   /** What the timeline shows, which during a drag is not yet the real project. */
   project: Project
   onGrab(event: PointerEvent, clipId: Id, part: ClipPart): void
+}
+
+function clipName(clip: Clip, name: string, start: string, project: Project): string {
+  if (isAudioClip(clip)) return `${name}, starts at ${start}, ${clipDurationSec(clip, project.bpm).toFixed(1)} seconds`
+  const bars = Number((clip.lengthBeats / project.beatsPerBar).toFixed(2))
+  return `${name}, ${clip.pattern.bars} bar pattern, starts at ${start}, lasts ${bars} ${bars === 1 ? 'bar' : 'bars'}`
 }
 
 /** Invisible elements over the drawn clips. They take the pointer, the keyboard focus and the names screen readers use. */
@@ -36,7 +43,11 @@ export function ClipBoxes({ studio, state, project, onGrab }: Props) {
     if (!found || (!beats && !rows)) return
     event.preventDefault()
     const { tracks } = state.project
-    const track = tracks[tracks.indexOf(found.track) + rows] ?? found.track
+    const kind = trackKind(found.track)
+    let row = tracks.indexOf(found.track) + rows
+    // Passes over tracks that can't take the clip.
+    while (rows && tracks[row] && trackKind(tracks[row]!) !== kind) row += rows
+    const track = tracks[row] ?? found.track
     const startBeat = found.clip.startBeat + beats * (state.snap ?? NUDGE_BEATS_WITHOUT_SNAP)
     studio.dispatch({ type: 'moveClip', clipId, trackId: track.id, startBeat }, `nudge-${clipId}`)
     const element = event.currentTarget
@@ -56,7 +67,7 @@ export function ClipBoxes({ studio, state, project, onGrab }: Props) {
               className="clip"
               role="option"
               tabIndex={0}
-              aria-label={`${name}, starts at ${start}, ${clipDurationSec(clip, project.bpm).toFixed(1)} seconds`}
+              aria-label={clipName(clip, name, start!, project)}
               aria-selected={clip.id === selectedClipId}
               style={{
                 left: clip.startBeat * PX_PER_BEAT,

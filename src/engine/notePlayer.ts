@@ -1,5 +1,5 @@
 import type { Id, Project, Track } from '../model/project'
-import { mixNotes } from './planNotes'
+import { mixNotes, planNotes } from './planNotes'
 import type { Sounds } from './sounds'
 
 /** Short, so that edits are heard soon. */
@@ -32,6 +32,7 @@ export class NotePlayer {
     private readonly ctx: BaseAudioContext,
     private readonly outFor: (trackId: Id) => AudioNode,
     private readonly sounds: Sounds,
+    private readonly onDropout: () => void,
     private readonly pieceSec = PIECE_SEC,
   ) {}
 
@@ -68,7 +69,13 @@ export class NotePlayer {
     const { sampleRate, currentTime } = this.ctx
     const frameAt = (sec: number) => this.originFrame + Math.ceil((sec - this.startAt!) * sampleRate)
     // After a delay, skip what was missed instead of playing it all at once.
-    if (frameAt(currentTime) > this.nextFrame) this.nextFrame = frameAt(currentTime + CATCH_UP_SEC)
+    if (frameAt(currentTime) > this.nextFrame) {
+      const missedFrom = this.nextFrame
+      this.nextFrame = frameAt(currentTime + CATCH_UP_SEC)
+      const hasNotes = (track: Track) =>
+        planNotes(track, this.project!.bpm, missedFrom / sampleRate, this.nextFrame / sampleRate).length > 0
+      if (this.project?.tracks.some(hasNotes)) this.onDropout()
+    }
     this.makeUntil(frameAt(currentTime + aheadSec))
   }
 
@@ -122,6 +129,7 @@ export class NotePlayer {
     const { currentTime } = this.ctx
     // Making it may have taken too long. What is left of it stays in time.
     const skip = at < currentTime ? currentTime + CATCH_UP_SEC - at : 0
+    if (skip > 0) this.onDropout()
     if (skip >= source.buffer!.duration) return
     source.onended = () => this.playing.delete(source)
     this.playing.add(source)

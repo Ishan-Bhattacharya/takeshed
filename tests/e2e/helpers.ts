@@ -76,3 +76,8 @@ export const fakeMicrophone = (answer: 'allow' | 'deny' = 'allow') => ({
 
 /** The clips on the timeline, as opposed to the choices in a menu, which are options too. */
 export const clipOptions = (page: Page) => page.getByRole('listbox', { name: 'Clips' }).getByRole('option')
+
+export async function addTrack(page: Page, kind: 'Audio' | 'Drums' | 'Synth' = 'Audio') {
+  await button(page, 'Add track').click()
+  await page.getByRole('menuitem', { name: kind }).click()
+}

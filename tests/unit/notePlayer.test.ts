@@ -30,7 +30,7 @@ const joined = () => ctx.sources.flatMap((source) => [...source.samples])
 
 beforeEach(() => {
   ctx = new FakeContext()
-  player = new NotePlayer(ctx as unknown as BaseAudioContext, () => out, sounds)
+  player = new NotePlayer(ctx as unknown as BaseAudioContext, () => out, sounds, () => {})
   player.setProject(p)
 })
 afterEach(() => vi.useRealTimers())

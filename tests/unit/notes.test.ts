@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { canSplit, clipEndBeat, clipLengthBeats, findClip } from '../../src/model/clips'
+import { canSplit, clipEndBeat, clipLengthBeats, findClip, freeBar } from '../../src/model/clips'
 import { applyCommand, type Command } from '../../src/model/commands'
 import { emptyHistory, record, undo } from '../../src/model/history'
 import { ACCENT, defaultInstrument, NORMAL, toggleStep, type Note, type NoteClip, type Pattern } from '../../src/model/notes'
@@ -113,4 +113,22 @@ test('sound settings are clamped, are a step, and cannot change the kind of trac
   expect(set({ preset: 'tuba' })).toBe(p)
   expect(run({ type: 'setInstrument', trackId: 's', instrument: defaultInstrument('drums') })).toBe(p)
   expect(record(emptyHistory, p, set({ preset: 'pad' }), 0).past).toEqual([p])
+})
+
+test('a longer pattern lengthens a clip that was one pattern long, and no other', () => {
+  const short = run({ type: 'trimClip', clipId: 'c1', edge: 'end', beat: 8 })
+  expect(parts(get(setNotes([note()], 4, short)))).toEqual([4, 16, 0])
+  expect(parts(get(setNotes([note()], 4)))).toEqual([4, 8, 0])
+  expect(parts(get(setNotes([note()], 1, setNotes([note()], 2, short))))).toEqual([4, 8, 0])
+})
+
+test('a new clip takes the bar asked for, or what is free of it, or the next free one', () => {
+  const [track] = p.tracks
+  expect(freeBar(track!, 1.5, 120)).toEqual({ startBeat: 0, lengthBeats: 4 })
+  // The clip there lasts from beat 4 to beat 12.
+  expect(freeBar(track!, 9, 120)).toEqual({ startBeat: 12, lengthBeats: 4 })
+  const moved = run({ type: 'moveClip', clipId: 'c1', trackId: 's', startBeat: 2 }).tracks[0]!
+  expect(freeBar(moved, 1, 120)).toEqual({ startBeat: 0, lengthBeats: 2 })
+  expect(freeBar(moved, 5, 120)).toEqual({ startBeat: 12, lengthBeats: 4 })
+  expect(freeBar(moved, 11, 120)).toEqual({ startBeat: 10, lengthBeats: 2 })
 })

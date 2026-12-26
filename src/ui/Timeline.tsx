@@ -126,6 +126,13 @@ export function Timeline({ studio, state, board }: Props) {
     canvasRef.current!.focus({ preventScroll: true })
   }
 
+  const addClipAtPointer = (event: MouseEvent<HTMLElement>) => {
+    const { left, top } = event.currentTarget.getBoundingClientRect()
+    const { scrollLeft, scrollTop } = board.current!
+    const track = project.tracks[Math.floor((event.clientY - top + scrollTop - RULER_HEIGHT) / ROW_HEIGHT)]
+    if (track?.instrument) studio.addNoteClip(track.id, (event.clientX - left + scrollLeft) / PX_PER_BEAT)
+  }
+
   const seekByKey = (event: KeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
     if (!step) return
@@ -156,6 +163,7 @@ export function Timeline({ studio, state, board }: Props) {
         aria-valuenow={Math.floor(secToBeats(studio.transport.positionSec, project.bpm)) + 1}
         aria-valuetext={`Beat ${Math.floor(secToBeats(studio.transport.positionSec, project.bpm)) + 1}`}
         onClick={seekToPointer}
+        onDoubleClick={addClipAtPointer}
         onKeyDown={seekByKey}
       />
       <ClipBoxes studio={studio} state={state} project={project} onGrab={begin} />

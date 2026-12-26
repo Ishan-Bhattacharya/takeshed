@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AudioClip } from '../../src/model/project'
-import { button, clipOptions, importFiles, position, tone } from './helpers'
+import { addTrack, button, clipOptions, importFiles, position, tone } from './helpers'
 
 const STUDIO = '/src/app/useStudio.ts'
 type StudioModule = typeof import('../../src/app/useStudio')
@@ -177,7 +177,7 @@ test('clicking a clip selects it without moving the playhead', async ({ page }) 
 
 test('clicking the ruler over a scrolled clip moves the playhead', async ({ page }) => {
   await openWith(page, ['a', 10])
-  for (let i = 0; i < 12; i++) await button(page, 'Add track').click()
+  for (let i = 0; i < 12; i++) await addTrack(page)
   await page.locator('.board').evaluate((e) => (e.scrollTop = 40))
   await page.locator('.ruler').click({ position: { x: 160, y: 15 } })
   await expect(position(page)).toHaveText(/^2\.1/)

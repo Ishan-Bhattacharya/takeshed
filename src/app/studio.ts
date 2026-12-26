@@ -5,11 +5,12 @@ import { ExportError } from '../engine/render'
 import { Sounds } from '../engine/sounds'
 import type { ReadAudio } from '../engine/streamPlayer'
 import { Transport } from '../engine/transport'
-import { clipEndBeat, findClip } from '../model/clips'
+import { clipEndBeat, findClip, freeBar } from '../model/clips'
 import { applyCommand, type Command } from '../model/commands'
 import { emptyHistory, record, redo, undo, type History, type Step } from '../model/history'
 import { isMixCommand, type MixCommand } from '../model/mix'
-import { createProject, createTrack, usedAssetIds, type Id, type Project } from '../model/project'
+import { defaultInstrument, type Instrument, type NoteClip, type Pattern } from '../model/notes'
+import { createProject, createTrack, isNoteClip, usedAssetIds, type Id, type Project, type Track } from '../model/project'
 import { nextGridBeat, type Grid } from '../model/snap'
 import { secToBeats } from '../model/time'
 import { UnsupportedProjectError } from '../model/upgrade'
@@ -36,7 +37,9 @@ export interface StudioState {
   canUndo: boolean
   canRedo: boolean
   selectedClipId: Id | null
-  /** The track whose effects are shown. */
+  /** The note clip selected last. It stays open in the Notes panel when the selection is cleared. */
+  editedClipId: Id | null
+  /** The track whose effects and notes are shown. */
   selectedTrackId: Id | null
   /** The panel open under the timeline. */
   drawer: Drawer | null
@@ -120,6 +123,7 @@ export function createStudio() {
     canUndo: false,
     canRedo: false,
     selectedClipId: null,
+    editedClipId: null,
     selectedTrackId: null,
     drawer: loadSettings().drawer,
     snap: loadSettings().snap,
@@ -309,11 +313,12 @@ export function createStudio() {
   }
 
   /** For sliders. A whole drag is one step however long it takes, and so are quick key presses. */
-  function setMix(command: MixCommand, setting: string, drag: number | null): void {
-    const key = `mix-${command.type === 'setMaster' ? 'master' : command.trackId}-${setting}`
+  function dispatchSlider(command: Command, key: string, drag: number | null): void {
     if (drag === null) dispatch(command, key)
     else dispatch(command, `${key}-${drag}`, Infinity)
   }
+  const setMix = (command: MixCommand, setting: string, drag: number | null) =>
+    dispatchSlider(command, `mix-${command.type === 'setMaster' ? 'master' : command.trackId}-${setting}`, drag)
 
   let isMixTooLoud = false
   let levelFrame = 0
@@ -537,8 +542,29 @@ export function createStudio() {
 
   function selectClip(selectedClipId: Id | null): void {
     if (selectedClipId === state.selectedClipId) return
-    const selectedTrackId = findClip(state.project, selectedClipId)?.track.id ?? state.selectedTrackId
-    update({ selectedClipId, selectedTrackId })
+    const found = findClip(state.project, selectedClipId)
+    update({
+      selectedClipId,
+      selectedTrackId: found?.track.id ?? state.selectedTrackId,
+      editedClipId: found && isNoteClip(found.clip) ? selectedClipId : state.editedClipId,
+    })
+  }
+
+  function setDrawer(drawer: Drawer | null): void {
+    saveSettings({ ...loadSettings(), drawer })
+    update({ drawer })
+  }
+
+  const newNoteClip = (place: { startBeat: number; lengthBeats: number }): NoteClip => ({
+    id: crypto.randomUUID(),
+    ...place,
+    offsetBeats: 0,
+    pattern: { bars: 1, notes: [] },
+  })
+
+  function addTrack(fields: Pick<Track, 'name' | 'clips' | 'instrument'>): void {
+    const color = TRACK_COLORS[state.project.tracks.length % TRACK_COLORS.length]!
+    dispatch({ type: 'addEmptyTrack', track: createTrack({ id: crypto.randomUUID(), color, ...fields }) })
   }
 
   /** Runs an edit that makes a clip, and selects that clip if it was made. */
@@ -564,10 +590,7 @@ export function createStudio() {
     selectTrack(selectedTrackId: Id | null) {
       if (selectedTrackId !== state.selectedTrackId) update({ selectedTrackId })
     },
-    setDrawer(drawer: Drawer | null) {
-      saveSettings({ ...loadSettings(), drawer })
-      update({ drawer })
-    },
+    setDrawer,
     setMix,
     /** Plays a note by hand until noteOff. Drums ring out on their own. */
     noteOn(trackId: Id, pitch: number) {
@@ -614,11 +637,36 @@ export function createStudio() {
     armTrack(armedTrackId: Id | null) {
       if (!isTakeRunning()) update({ armedTrackId })
     },
-    addTrack() {
-      const { tracks } = state.project
-      const color = TRACK_COLORS[tracks.length % TRACK_COLORS.length]!
-      const track = createTrack({ id: crypto.randomUUID(), name: `Track ${tracks.length + 1}`, color })
-      dispatch({ type: 'addEmptyTrack', track })
+    addTrack: () => addTrack({ name: `Track ${state.project.tracks.length + 1}`, clips: [], instrument: null }),
+    /** Adds a track with an empty clip at the playhead, ready to edit. */
+    addInstrumentTrack(type: Instrument['type']) {
+      if (isTakeRunning()) return
+      const kind = type === 'drums' ? 'Drums' : 'Synth'
+      const names = new Set(state.project.tracks.map(({ name }) => name))
+      let name = kind
+      for (let i = 2; names.has(name); i++) name = `${kind} ${i}`
+      const { bpm, beatsPerBar } = state.project
+      const bar = Math.floor(secToBeats(transport.positionSec, bpm) / beatsPerBar + 1e-6)
+      const clip = newNoteClip({ startBeat: bar * beatsPerBar, lengthBeats: beatsPerBar })
+      addTrack({ name, clips: [clip], instrument: defaultInstrument(type) })
+      selectClip(clip.id)
+      setDrawer('notes')
+    },
+    /** Adds an empty clip in the bar around this beat, or the next free one. */
+    addNoteClip(trackId: Id, beat: number) {
+      const track = state.project.tracks.find(({ id }) => id === trackId)
+      if (!track?.instrument) return
+      const clip = newNoteClip(freeBar(track, beat, state.project.bpm))
+      dispatch({ type: 'addNoteClip', trackId, clip })
+      if (findClip(state.project, clip.id)) selectClip(clip.id)
+    },
+    /** Changes with the same gesture number are undone together. */
+    setPattern(clipId: Id, pattern: Pattern, gesture: number | null) {
+      const key = gesture === null ? undefined : `pattern-${clipId}-${gesture}`
+      dispatch({ type: 'setPattern', clipId, pattern }, key, Infinity)
+    },
+    setInstrument(trackId: Id, instrument: Instrument, setting: string, drag: number | null) {
+      dispatchSlider({ type: 'setInstrument', trackId, instrument }, `sound-${trackId}-${setting}`, drag)
     },
     /** The take in progress, for drawing. */
     liveTake: () => recorder.live,

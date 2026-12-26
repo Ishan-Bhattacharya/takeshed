@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import type { AudioClip } from '../../src/model/project'
-import { beats, button, clipOptions, fakeMicrophone, importFiles, storedFiles } from './helpers'
+import { addTrack, beats, button, clipOptions, fakeMicrophone, importFiles, storedFiles } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
 
@@ -221,8 +221,8 @@ test('record, stop, play, reload', async ({ page }) => {
 
 test('arming one track disarms the other, and takes go to the armed one', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
-  await button(page, 'Add track').click()
+  await addTrack(page)
+  await addTrack(page)
   await button(page, 'Arm Track 1').click()
   await button(page, 'Arm Track 2').click()
   await expect(button(page, 'Arm Track 1')).toHaveAttribute('aria-pressed', 'false')
@@ -250,7 +250,7 @@ test('R starts and stops recording, except while typing', async ({ page }) => {
 
 test('controls that would disturb a take are disabled, and leaving warns', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
+  await addTrack(page)
   await record(page).click()
   await expect(status(page)).toHaveText(/^Recording/)
   for (const name of ['Back to start', 'Import audio', 'Add track', 'Arm Track 1', 'Remove Track 1', 'Input settings']) {
@@ -401,7 +401,7 @@ test('a take and its new track are one undo step', async ({ page }) => {
 test('undo does nothing during a take, and a cancelled take is not a step', async ({ page }) => {
   await page.goto('/')
   await expect(record(page)).toBeVisible()
-  await button(page, 'Add track').click()
+  await addTrack(page)
   await record(page).click()
   await expect(status(page)).toHaveText(/^[1-4]$/)
   await studioStep(page, 'undo')
@@ -451,7 +451,7 @@ test('editing is unavailable during a take', async ({ page }) => {
 
 test('a mix change during a cancelled take is one step, and other edits stay blocked', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
+  await addTrack(page)
   await button(page, 'Arm Track 1').click()
   await record(page).click()
   await expect(status(page)).toHaveText(/^[1-4]$/)
@@ -483,7 +483,7 @@ test('a mix change during a cancelled take is one step, and other edits stay blo
 
 test('volume can be changed during a take, and undoing the take keeps it', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
+  await addTrack(page)
   const mix = (volumeDb?: number) =>
     page.evaluate(
       async ({ path, volumeDb }) => {

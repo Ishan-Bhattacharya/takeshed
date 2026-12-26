@@ -6,6 +6,7 @@ import { ExportDialog } from './ExportDialog'
 import { InputPanel } from './InputPanel'
 import { InputStrip } from './InputStrip'
 import { MixerPanel } from './MixerPanel'
+import { NotesPanel } from './NotesPanel'
 import { Timeline } from './Timeline'
 import { TrackHeads } from './TrackHeads'
 import { TransportBar } from './TransportBar'
@@ -121,7 +122,8 @@ export function App() {
           <div className="empty">
             <h2>Nothing on tape yet</h2>
             <p>
-              Press Record to use your microphone, or drop WAV or MP3 files here. Each file gets its own track.
+              Press Record to use your microphone, or drop WAV or MP3 files here. Each file gets its own track. For drums or
+              a synth, press Add track.
             </p>
             <button type="button" className="primary" onClick={pickFiles}>
               Import audio files
@@ -131,6 +133,7 @@ export function App() {
       </div>
       {state.drawer === 'mixer' && <MixerPanel studio={studio} state={state} />}
       {state.drawer === 'effects' && <EffectsPanel studio={studio} state={state} />}
+      {state.drawer === 'notes' && <NotesPanel studio={studio} state={state} />}
       {isExportOpen && <ExportDialog studio={studio} state={state} onClose={() => setExportOpen(false)} />}
       <input
         ref={picker}

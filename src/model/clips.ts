@@ -1,4 +1,4 @@
-import { trackKind, wrapBeats, type NoteClip } from './notes'
+import { BEATS_PER_BAR, trackKind, wrapBeats, type NoteClip } from './notes'
 import { isNoteClip, type AudioClip, type Clip, type Id, type Project, type Track } from './project'
 import { beatsToSec, secToBeats } from './time'
 
@@ -29,6 +29,20 @@ export const clipDurationSec = (clip: Clip, bpm: number): number =>
   isNoteClip(clip) ? beatsToSec(clip.lengthBeats, bpm) : clip.durationSec
 
 export const clipEndBeat = (clip: Clip, bpm: number): number => clip.startBeat + clipLengthBeats(clip, bpm)
+
+/** Where a new clip goes: what is free of the bar around this beat, or the next bar that is all free. */
+export function freeBar(track: Track, beat: number, bpm: number): { startBeat: number; lengthBeats: number } {
+  const taken = track.clips.map((clip) => [clip.startBeat, clipEndBeat(clip, bpm)] as const)
+  let bar = Math.floor(Math.max(0, beat) / BEATS_PER_BAR) * BEATS_PER_BAR
+  if (!taken.some(([start, end]) => start <= beat && beat < end)) {
+    const startBeat = Math.max(bar, ...taken.map(([, end]) => end).filter((end) => end <= beat))
+    const endBeat = Math.min(bar + BEATS_PER_BAR, ...taken.map(([start]) => start).filter((start) => start > beat))
+    if (endBeat - startBeat >= MIN_NOTE_CLIP_BEATS) return { startBeat, lengthBeats: endBeat - startBeat }
+  }
+  do bar += BEATS_PER_BAR
+  while (taken.some(([start, end]) => start < bar + BEATS_PER_BAR && bar < end))
+  return { startBeat: bar, lengthBeats: BEATS_PER_BAR }
+}
 
 export function canSplit(project: Project, clipId: Id | null, beat: number): boolean {
   const clip = findClip(project, clipId)?.clip

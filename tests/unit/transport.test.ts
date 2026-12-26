@@ -293,3 +293,22 @@ test('a hidden page queues notes further ahead', async () => {
   expect(Math.max(...ctx.sources.map((source) => source.startedAt))).toBeGreaterThan(1.3)
   vi.unstubAllGlobals()
 })
+
+test('notes missed by a busy page are reported, and silence is not', async () => {
+  onDropout.mockClear()
+  t.setProject({ ...p, tracks: [drums] })
+  await t.play()
+  await advance(1)
+  expect(onDropout).not.toHaveBeenCalled()
+  ctx.currentTime += 1
+  await advance(0.1)
+  expect(onDropout).toHaveBeenCalled()
+  t.stop()
+
+  onDropout.mockClear()
+  t.setProject({ ...p, tracks: [{ ...drums, clips: [] }] })
+  await t.play()
+  ctx.currentTime += 1
+  await advance(0.1)
+  expect(onDropout).not.toHaveBeenCalled()
+})

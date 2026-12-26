@@ -130,7 +130,7 @@ function renderPart(
       const player = new StreamPlayer(ctx, (trackId) => mixer.input(trackId), readAll, () => {})
       await player.prepare(planClips(project, 0))
       player.start(SETTLE_SEC)
-      const notes = new NotePlayer(ctx, (trackId) => mixer.input(trackId), new Sounds(RENDER_RATE), PAUSE_EVERY_SEC)
+      const notes = new NotePlayer(ctx, (trackId) => mixer.input(trackId), new Sounds(RENDER_RATE), () => {}, PAUSE_EVERY_SEC)
       notes.setProject(project)
       notes.prepare(0, canPause() ? NOTES_AHEAD_SEC : lengthSec)
       notes.start(SETTLE_SEC)

@@ -1,4 +1,5 @@
 import type { Studio, StudioState } from '../app/studio'
+import { AddTrackMenu } from './AddTrackMenu'
 import { MuteSolo, TrackVolume } from './TrackControls'
 import { HEADS_WIDTH, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 
@@ -11,9 +12,7 @@ export function TrackHeads({ studio, state }: { studio: Studio; state: StudioSta
         <span>
           {project.tracks.length} {project.tracks.length === 1 ? 'track' : 'tracks'}
         </span>
-        <button type="button" className="add-track" disabled={isBusy} onClick={studio.addTrack}>
-          Add track
-        </button>
+        <AddTrackMenu studio={studio} disabled={isBusy} />
       </div>
       <ul>
         {project.tracks.map((track) => (
@@ -33,19 +32,21 @@ export function TrackHeads({ studio, state }: { studio: Studio; state: StudioSta
             >
               {track.name}
             </button>
-            <button
-              type="button"
-              className="arm"
-              aria-label={`Arm ${track.name}`}
-              aria-pressed={track.id === armedTrackId}
-              title="Record onto this track"
-              disabled={isBusy}
-              onClick={() => studio.armTrack(track.id === armedTrackId ? null : track.id)}
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <circle cx="10" cy="10" r="5" />
-              </svg>
-            </button>
+            {!track.instrument && (
+              <button
+                type="button"
+                className="arm"
+                aria-label={`Arm ${track.name}`}
+                aria-pressed={track.id === armedTrackId}
+                title="Record onto this track"
+                disabled={isBusy}
+                onClick={() => studio.armTrack(track.id === armedTrackId ? null : track.id)}
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="5" />
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               className="remove"
