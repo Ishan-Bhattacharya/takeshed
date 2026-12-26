@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { BLANK, button, fakeMicrophone, importFiles, listen, loudest, storedFiles, tone } from './helpers'
 
@@ -188,4 +189,22 @@ test('a project from a newer version does not lock the others away', async ({ pa
   await dialog(page).getByRole('button', { name: 'Open First' }).click()
   await expect(button(page, 'Remove tone')).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('the demo song opens from an empty board, and is neither quiet nor too loud', async ({ page }) => {
+  await open(page)
+  await button(page, 'Open the demo song').click()
+  await expect(nameField(page)).toHaveValue('Night Bus')
+  await expect(button(page, 'Remove Drums')).toBeVisible()
+  await button(page, 'Export').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('dialog').getByRole('button', { name: 'Export' }).click()
+  const wav = readFileSync((await (await download).path())!)
+  const samples = new Int16Array(wav.buffer.slice(wav.byteOffset + 44, wav.byteOffset + wav.length))
+  const peakDb = 20 * Math.log10(samples.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0) / 32_768)
+  expect(peakDb).toBeGreaterThan(-6)
+  expect(peakDb).toBeLessThan(-1)
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await button(page, 'Projects').click()
+  await expect(listed(page)).toHaveCount(1)
 })

@@ -140,6 +140,9 @@ export function App() {
             </p>
             <button type="button" className="primary" onClick={pickFiles}>
               Import audio files
+            </button>{' '}
+            <button type="button" className="toggle" onClick={() => void studio.openDemo()}>
+              Open the demo song
             </button>
           </div>
         )}

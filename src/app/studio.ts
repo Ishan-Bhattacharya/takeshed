@@ -31,6 +31,7 @@ import {
 import { download, exportWav, fileName } from './exportWav'
 import { importAudio, TRACK_COLORS, type FailedImport } from './importAudio'
 import { measureDelay } from './calibrate'
+import { demoSong } from './demoSong'
 import { rebuildPeaks } from './peaks'
 import { forget, isProjectFile, OpenFileError, openProjectFile, PROJECT_FILE, saveProjectFile } from './projectFile'
 import { createRecorder, microphoneMessage, recoverTakes, type RecordingState } from './recording'
@@ -701,6 +702,7 @@ export function createStudio() {
     openFile,
     openFiles,
     saveFile,
+    openDemo: () => switchProject(() => saveProject(demoSong())),
     newProject: () => switchProject(() => saveProject(createProject())),
     deleteProject: removeProject,
     undo: () => step(undo),
