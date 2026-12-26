@@ -48,6 +48,8 @@ export interface StudioState {
   latencySec: number | null
   /** Goes up whenever the playhead is moved or started, so the timeline can bring it into view. */
   revealCount: number
+  /** Goes up each time undo or redo is used, which abandons a drag in progress. */
+  stepCount: number
 }
 
 export type Studio = ReturnType<typeof createStudio>
@@ -116,6 +118,7 @@ export function createStudio() {
     inputLabel: null,
     latencySec: null,
     revealCount: 0,
+    stepCount: 0,
   }
 
   const warnBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -247,6 +250,7 @@ export function createStudio() {
 
   function step(move: (history: History, current: Project) => Step | null): void {
     if (state.phase !== 'ready' || isTakeRunning()) return
+    update({ stepCount: state.stepCount + 1 })
     const next = move(history, state.project)
     if (!next) return
     history = next.history

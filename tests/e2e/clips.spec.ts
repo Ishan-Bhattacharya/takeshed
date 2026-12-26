@@ -334,3 +334,64 @@ test('the edit bar fits a small window', async ({ page }) => {
   const bar = page.getByRole('toolbar', { name: 'Edit' })
   expect(await bar.evaluate((e) => [e.scrollWidth - e.clientWidth, e.clientHeight <= 44])).toEqual([0, true])
 })
+
+for (const [snap, drift] of [
+  ['1/4 beat', 5],
+  ['Off', 6],
+  ['Off', 12],
+] as const) {
+  test(`a track change that drifts ${drift} px keeps the timing with Snap at ${snap}`, async ({ page }) => {
+    await openWith(page, ['a', 2], ['b', 2])
+    await place(page, 0, 1.3, 0)
+    await page.getByLabel('Snap').selectOption(snap)
+    await drag(page, clipBox(page, 'a'), 80, drift, ROW)
+    expect((await clips(page)).find((clip) => clip.name === 'a.wav')).toMatchObject({ row: 1, start: 1.3 })
+  })
+}
+
+test('a clear sideways move while changing track still changes the timing', async ({ page }) => {
+  await openWith(page, ['a', 2], ['b', 2])
+  await drag(page, clipBox(page, 'a'), 80, BEAT, ROW)
+  expect((await clips(page)).find((clip) => clip.name === 'a.wav')).toMatchObject({ row: 1, start: 1 })
+})
+
+test('undo during a drag ends the drag, and redo still works', async ({ page }) => {
+  await openWith(page, ['a', 2])
+  await place(page, 0, 10, 0)
+  await grab(page, clipBox(page, 'a'), 80, 3 * BEAT)
+  await page.keyboard.press('Control+z')
+  await page.mouse.move(900, 300)
+  await expect(clipBox(page, 'a')).toHaveAccessibleName(/starts at 1\.1/)
+  await page.mouse.up()
+  expect(await clips(page)).toMatchObject([{ start: 0 }])
+  await page.keyboard.press('Control+Shift+z')
+  expect(await clips(page)).toMatchObject([{ start: 10 }])
+})
+
+test('an import that finishes during a drag does not interrupt it', async ({ page }) => {
+  await openWith(page, ['a', 2])
+  const chooser = page.waitForEvent('filechooser')
+  await button(page, 'Import audio').click()
+  const files = await chooser
+  await grab(page, clipBox(page, 'a'), 80, 2 * BEAT)
+  await files.setFiles([tone('b.wav', 2)])
+  await expect(clipBox(page, 'b')).toBeVisible()
+  await expect(clipBox(page, 'a')).toHaveAccessibleName(/starts at 1\.3/)
+  await page.mouse.up()
+  expect(await clips(page)).toMatchObject([
+    { name: 'a.wav', start: 2 },
+    { name: 'b.wav', start: 0 },
+  ])
+})
+
+test('undo with nothing to undo still ends a drag', async ({ page }) => {
+  await openWith(page, ['a', 2])
+  await saved(page)
+  await page.reload()
+  await expect(clipBox(page, 'a')).toBeVisible()
+  await expect(button(page, 'Undo')).toBeDisabled()
+  await grab(page, clipBox(page, 'a'), 80, 3 * BEAT)
+  await page.keyboard.press('Control+z')
+  await page.mouse.up()
+  expect(await clips(page)).toMatchObject([{ start: 0 }])
+})

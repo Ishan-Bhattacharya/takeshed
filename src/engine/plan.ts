@@ -25,6 +25,9 @@ interface Span {
   to: number
 }
 
+/** Rounding can leave a sliver between touching clips, which must not let the clip underneath through. */
+const isAudible = (span: Span) => span.to - span.from > SAME_TIME_SEC
+
 /** What is left of the spans once the cover is taken out. */
 const without = (spans: Span[], cover: Span): Span[] =>
   spans
@@ -32,7 +35,7 @@ const without = (spans: Span[], cover: Span): Span[] =>
       { from: span.from, to: Math.min(span.to, cover.from) },
       { from: Math.max(span.from, cover.to), to: span.to },
     ])
-    .filter((span) => span.to > span.from)
+    .filter(isAudible)
 
 interface Piece extends Span {
   assetId: Id
@@ -67,7 +70,7 @@ export function planClips(project: Project, fromSec: number): PlannedClip[] {
       const { from: clipStart, to } = spans[i]!
       const heard = spans.slice(i + 1).reduce(without, [{ from: Math.max(clipStart, fromSec), to }])
       return heard
-        .filter((span) => span.to > span.from)
+        .filter(isAudible)
         .map((span) => ({ ...span, assetId: clip.assetId, offsetSec: clip.offsetSec + span.from - clipStart }))
     })
     return join(pieces).map(({ from, to, assetId, offsetSec }) => {

@@ -126,3 +126,25 @@ test('an edge made by a covering clip fades', () => {
     ['old', true, false],
   ])
 })
+
+test('an unmoved split over an older take plays as one piece at any tempo', () => {
+  const failures: string[] = []
+  for (const bpm of [97, 101.5, 120, 133]) {
+    for (let i = 1; i <= 500; i++) {
+      const project: Project = {
+        ...p,
+        bpm,
+        assets: {
+          under: { id: 'under', name: 'under', durationSec: 10, channels: 1 },
+          top: { id: 'top', name: 'top', durationSec: 10, channels: 1 },
+        },
+        tracks: [{ ...p.tracks[0]!, clips: [{ ...clip('under', 1, 8) }, { ...clip('top', 1, 8) }] }],
+      }
+      const beat = 1 + i * 0.0213
+      const split = applyCommand(project, { type: 'splitClip', clipId: 'top', beat, newClipId: 'right' })
+      const planned = planClips(split, 0)
+      if (planned.length !== 1) failures.push(`${bpm} BPM at beat ${beat}: ${planned.length} pieces`)
+    }
+  }
+  expect(failures).toEqual([])
+})
