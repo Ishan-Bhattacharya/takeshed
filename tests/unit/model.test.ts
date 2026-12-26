@@ -11,13 +11,13 @@ const withClip: Project = applyCommand(p, {
   track: {
     id: 't1',
     name: 'tone',
-    color: '#c8553d', mix: defaultTrackMix,
+    color: '#c8553d', mix: defaultTrackMix, instrument: null,
     clips: [{ id: 'c1', assetId: 'a1', startBeat: 4, offsetSec: 0, durationSec: 3 }],
   },
 })
 
 test('a new project has the documented defaults', () => {
-  expect(p).toMatchObject({ schemaVersion: 2, name: 'Untitled', bpm: 120, beatsPerBar: 4, tracks: [], assets: {} })
+  expect(p).toMatchObject({ schemaVersion: 3, name: 'Untitled', bpm: 120, beatsPerBar: 4, tracks: [], assets: {} })
 })
 
 test('beats convert to seconds', () => {
@@ -55,7 +55,7 @@ test('renaming changes only the name', () => {
 })
 
 test('an empty track can be added, then given a clip', () => {
-  const track = { id: 't2', name: 'Recording 1', color: '#2f7f79', mix: defaultTrackMix, clips: [] }
+  const track = { id: 't2', name: 'Recording 1', color: '#2f7f79', mix: defaultTrackMix, instrument: null, clips: [] }
   const asset = { id: 'a2', name: 'Recording 1', durationSec: 2, channels: 1 }
   const clip = { id: 'c2', assetId: 'a2', startBeat: 8, offsetSec: 0.5, durationSec: 1.5 }
   const empty = applyCommand(withClip, { type: 'addEmptyTrack', track })

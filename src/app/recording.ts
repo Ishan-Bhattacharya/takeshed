@@ -157,7 +157,7 @@ export function createRecorder(deps: RecorderDeps) {
 
     const { ctx, store, journal, transport } = deps
     const project = deps.getProject()
-    const armed = project.tracks.find((track) => track.id === deps.getArmedTrack())
+    const armed = project.tracks.find((track) => track.id === deps.getArmedTrack() && !track.instrument)
     const name = nextTakeName(project)
     const track = armed ?? newTrack(project, name)
     const note: TakeNote = {

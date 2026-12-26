@@ -1,5 +1,5 @@
 import { isAudible } from '../model/mix'
-import type { Project } from '../model/project'
+import { isAudioClip, type Project } from '../model/project'
 import { Mixer, MIXER_DELAY_SEC, tailSec } from './mixer'
 import { planClips, projectEndSec } from './plan'
 import { StreamPlayer, type ReadAudio } from './streamPlayer'
@@ -43,7 +43,7 @@ export async function renderMix(
   signal.throwIfAborted()
   const lengthSec = mixLengthSec(project)
   const heard = project.tracks.filter((track) => track.clips.length > 0 && isAudible(project, track))
-  const clipMinutes = heard.flatMap((track) => track.clips).reduce((sum, clip) => sum + clip.durationSec, 0) / 60
+  const clipMinutes = heard.flatMap((track) => track.clips.filter(isAudioClip)).reduce((sum, clip) => sum + clip.durationSec, 0) / 60
   if (!canPause() && clipMinutes > MAX_LOADED_MINUTES) {
     throw new ExportError("This browser can't export a project this long. Open it in Chrome or Edge instead.")
   }

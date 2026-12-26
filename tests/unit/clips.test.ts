@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { canSplit, clipEndBeat, findClip } from '../../src/model/clips'
 import { applyCommand, type Command } from '../../src/model/commands'
 import { defaultTrackMix } from '../../src/model/mix'
-import { createProject, type AudioClip, type Project } from '../../src/model/project'
+import { createProject, type AudioClip, type Clip, type Project } from '../../src/model/project'
 
 const clip = { id: 'c1', assetId: 'a1', startBeat: 4, offsetSec: 1, durationSec: 2 }
 const other = { ...clip, id: 'c2', startBeat: 20 }
@@ -11,16 +11,20 @@ const p: Project = {
   ...createProject(),
   assets: { a1: { id: 'a1', name: 'a', durationSec: 4, channels: 1 } },
   tracks: [
-    { id: 't1', name: 'One', color: '#111', mix: defaultTrackMix, clips: [clip, other] },
-    { id: 't2', name: 'Two', color: '#222', mix: defaultTrackMix, clips: [{ ...clip, id: 'c3' }] },
+    { id: 't1', name: 'One', color: '#111', mix: defaultTrackMix, instrument: null, clips: [clip, other] },
+    { id: 't2', name: 'Two', color: '#222', mix: defaultTrackMix, instrument: null, clips: [{ ...clip, id: 'c3' }] },
   ],
 }
 const withStart = (startBeat: number): Project => ({
   ...p,
   tracks: [{ ...p.tracks[0]!, clips: [{ ...clip, startBeat }] }],
 })
-const after = (command: Command, project = p, id = 'c1') => findClip(applyCommand(project, command), id)?.clip
-const parts = ({ startBeat, offsetSec, durationSec }: AudioClip) => [startBeat, offsetSec, durationSec]
+const after = (command: Command, project = p, id = 'c1') =>
+  findClip(applyCommand(project, command), id)?.clip as AudioClip | undefined
+const parts = (clip: Clip) => {
+  const { startBeat, offsetSec, durationSec } = clip as AudioClip
+  return [startBeat, offsetSec, durationSec]
+}
 const trim = (edge: 'start' | 'end', beat: number) => ({ type: 'trimClip', clipId: 'c1', edge, beat }) as const
 const ids = (project: Project, track = 0) => project.tracks[track]!.clips.map((c) => c.id)
 

@@ -1,6 +1,7 @@
 import { PEAKS_PER_SEC } from '../app/peaks'
 import type { LiveTake } from '../app/recording'
-import type { Id, Project } from '../model/project'
+import { clipLengthBeats } from '../model/clips'
+import { isAudioClip, type Id, type Project } from '../model/project'
 
 export const HEADS_WIDTH = 224
 export const RULER_HEIGHT = 34
@@ -73,7 +74,7 @@ export function drawTimeline(canvas: HTMLCanvasElement, scene: Scene): void {
     g.fillRect(0, top + ROW_HEIGHT - 1, width, 1)
     for (const clip of track.clips) {
       const left = clip.startBeat * PX_PER_BEAT - scrollLeft
-      const clipWidth = clip.durationSec * pxPerSec
+      const clipWidth = clipLengthBeats(clip, project.bpm) * PX_PER_BEAT
       if (left > width || left + clipWidth < 0) continue
       const y = top + CLIP_INSET
       const h = CLIP_HEIGHT
@@ -82,7 +83,7 @@ export function drawTimeline(canvas: HTMLCanvasElement, scene: Scene): void {
       outline.roundRect(left, y, Math.max(2, clipWidth), h, 4)
       g.fill(outline)
 
-      const peaks = scene.peaks.get(clip.assetId)
+      const peaks = isAudioClip(clip) && scene.peaks.get(clip.assetId)
       if (peaks) {
         g.fillStyle = color('--wave')
         drawWave(g, peaks, clip.offsetSec, left, clipWidth, y, h, width, pxPerSec)

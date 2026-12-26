@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import type { AudioClip } from '../../src/model/project'
 import { beats, button, clipOptions, fakeMicrophone, importFiles, storedFiles } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
@@ -102,7 +103,7 @@ for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the 
     await expect(button(page, 'Remove Recording 1')).toBeVisible()
     const clip = await page.evaluate(
       async (path) =>
-        ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().getState().project.tracks[0]!.clips[0]!,
+        ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().getState().project.tracks[0]!.clips[0] as AudioClip,
       STUDIO,
     )
     expect(clip.offsetSec).toBeGreaterThan(1.9)
@@ -137,7 +138,7 @@ for (const music of ['the metronome', 'two tracks, one with a compressor']) test
     async (paths) => {
       const studio = ((await import(/* @vite-ignore */ paths.studio)) as StudioModule).getStudio()
       const { createPcmStore } = (await import(/* @vite-ignore */ paths.store)) as typeof import('../../src/storage/pcmStore')
-      const clip = studio.getState().project.tracks.at(-1)!.clips[0]!
+      const clip = studio.getState().project.tracks.at(-1)!.clips[0] as AudioClip
       const [samples] = await createPcmStore().read(clip.assetId, 1, 0, 1e9)
       const errors: number[] = []
       for (let beat = 0; beat * 0.5 + 0.2 < clip.durationSec; beat++) {
@@ -184,7 +185,7 @@ const takes = (page: Page) =>
       ((await import(/* @vite-ignore */ path)) as StudioModule)
         .getStudio()
         .getState()
-        .project.tracks.map((track) => ({ name: track.name, seconds: track.clips.map((clip) => clip.durationSec) })),
+        .project.tracks.map((track) => ({ name: track.name, seconds: (track.clips as AudioClip[]).map((clip) => clip.durationSec) })),
     STUDIO,
   )
 
@@ -373,7 +374,7 @@ const undoState = (page: Page) =>
   page.evaluate(async (path) => {
     const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
     const { canUndo, project } = studio.getState()
-    const clips = project.tracks.flatMap((track) => track.clips)
+    const clips = project.tracks.flatMap((track) => track.clips as AudioClip[])
     return { canUndo, tracks: project.tracks.length, clips: clips.length, waves: clips.filter((c) => studio.peaks.has(c.assetId)).length }
   }, STUDIO)
 

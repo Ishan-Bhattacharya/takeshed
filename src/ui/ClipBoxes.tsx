@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Studio, StudioState } from '../app/studio'
-import { findClip } from '../model/clips'
-import type { Id, Project } from '../model/project'
+import { clipDurationSec, clipLengthBeats, findClip } from '../model/clips'
+import { isAudioClip, type Id, type Project } from '../model/project'
 import { beatsToSec } from '../model/time'
 import { CLIP_HEIGHT, CLIP_INSET, PX_PER_BEAT, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 import { formatPosition } from './formatPosition'
@@ -49,19 +49,19 @@ export function ClipBoxes({ studio, state, project, onGrab }: Props) {
         track.clips.map((clip) => {
           const startSec = beatsToSec(clip.startBeat, project.bpm)
           const [start] = formatPosition(startSec, project.bpm, project.beatsPerBar).split(' ')
-          const name = project.assets[clip.assetId]?.name ?? track.name
+          const name = (isAudioClip(clip) && project.assets[clip.assetId]?.name) || track.name
           return (
             <div
               key={clip.id}
               className="clip"
               role="option"
               tabIndex={0}
-              aria-label={`${name}, starts at ${start}, ${clip.durationSec.toFixed(1)} seconds`}
+              aria-label={`${name}, starts at ${start}, ${clipDurationSec(clip, project.bpm).toFixed(1)} seconds`}
               aria-selected={clip.id === selectedClipId}
               style={{
                 left: clip.startBeat * PX_PER_BEAT,
                 top: RULER_HEIGHT + row * ROW_HEIGHT + CLIP_INSET,
-                width: Math.max(2, clip.durationSec * (project.bpm / 60) * PX_PER_BEAT),
+                width: Math.max(2, clipLengthBeats(clip, project.bpm) * PX_PER_BEAT),
                 height: CLIP_HEIGHT,
               }}
               onFocus={() => studio.selectClip(clip.id)}

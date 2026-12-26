@@ -12,7 +12,7 @@ const p: Project = {
     {
       id: 't1',
       name: 'tone',
-      color: '#c8553d', mix: defaultTrackMix,
+      color: '#c8553d', mix: defaultTrackMix, instrument: null,
       clips: [{ id: 'c1', assetId: 'a1', startBeat: 0, offsetSec: 0, durationSec: 60 }],
     },
   ],

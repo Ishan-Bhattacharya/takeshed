@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { AudioClip } from '../../src/model/project'
 import { button, clipOptions, importFiles, position, tone } from './helpers'
 
 const STUDIO = '/src/app/useStudio.ts'
@@ -13,7 +14,7 @@ const clips = (page: Page) =>
   page.evaluate(async (path) => {
     const { project } = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().getState()
     return project.tracks.flatMap((track, row) =>
-      track.clips.map((clip) => ({
+      (track.clips as AudioClip[]).map((clip) => ({
         name: project.assets[clip.assetId]!.name,
         row,
         start: Number(clip.startBeat.toFixed(3)),

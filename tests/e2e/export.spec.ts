@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import type { TrackMixChange } from '../../src/model/mix'
-import type { Project } from '../../src/model/project'
+import type { AudioClip, Project } from '../../src/model/project'
 import { BLANK, button, clipOptions, fakeMicrophone, importFiles, tone } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
@@ -363,7 +363,7 @@ test('audio that was missing when the project opened is named', async ({ page })
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await page.evaluate(async (path) => {
     const { getStudio } = (await import(/* @vite-ignore */ path)) as typeof import('../../src/app/useStudio')
-    const id = getStudio().getState().project.tracks[1]!.clips[0]!.assetId
+    const id = (getStudio().getState().project.tracks[1]!.clips[0] as AudioClip).assetId
     const root = await navigator.storage.getDirectory()
     for (const folder of ['pcm', 'peaks']) await (await root.getDirectoryHandle(folder)).removeEntry(id)
   }, '/src/app/useStudio.ts')

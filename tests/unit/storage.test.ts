@@ -14,7 +14,7 @@ const p: Project = {
     {
       id: 't1',
       name: 'tone',
-      color: '#c8553d', mix: defaultTrackMix,
+      color: '#c8553d', mix: defaultTrackMix, instrument: null,
       clips: [{ id: 'c1', assetId: 'a1', startBeat: 4, offsetSec: 0, durationSec: 3 }],
     },
   ],
@@ -40,7 +40,7 @@ test('the most recently saved project wins', async () => {
 
 test('a newer format is refused, not damaged', async () => {
   const db = await openDB('tapeyard')
-  const newer = { id: 'future', savedAt: Date.now() + 60_000, project: { ...p, id: 'future', schemaVersion: 3 } }
+  const newer = { id: 'future', savedAt: Date.now() + 60_000, project: { ...p, id: 'future', schemaVersion: 4 } }
   await db.put('projects', newer)
   await expect(loadLatestProject()).rejects.toThrow(UnsupportedProjectError)
   expect(await db.get('projects', 'future')).toEqual(newer)

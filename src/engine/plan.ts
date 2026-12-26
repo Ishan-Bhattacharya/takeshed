@@ -1,4 +1,5 @@
-import type { Id, Project } from '../model/project'
+import { clipDurationSec } from '../model/clips'
+import { isAudioClip, type Id, type Project } from '../model/project'
 import { beatsToSec } from '../model/time'
 
 /** About half a sample. */
@@ -62,11 +63,12 @@ function join(pieces: Piece[]): Piece[] {
 /** What should sound from fromSec on. Where clips on one track overlap, the last one in the list is heard. */
 export function planClips(project: Project, fromSec: number): PlannedClip[] {
   return project.tracks.flatMap((track) => {
-    const spans = track.clips.map((clip) => {
+    const clips = track.clips.filter(isAudioClip)
+    const spans = clips.map((clip) => {
       const from = beatsToSec(clip.startBeat, project.bpm)
       return { from, to: from + clip.durationSec }
     })
-    const pieces = track.clips.flatMap((clip, i) => {
+    const pieces = clips.flatMap((clip, i) => {
       const { from: clipStart, to } = spans[i]!
       const heard = spans.slice(i + 1).reduce(without, [{ from: Math.max(clipStart, fromSec), to }])
       return heard
@@ -101,7 +103,7 @@ export function planClicks(bpm: number, beatsPerBar: number, fromSec: number, to
 
 export function projectEndSec(project: Project): number {
   const ends = project.tracks.flatMap((track) =>
-    track.clips.map((clip) => beatsToSec(clip.startBeat, project.bpm) + clip.durationSec),
+    track.clips.map((clip) => beatsToSec(clip.startBeat, project.bpm) + clipDurationSec(clip, project.bpm)),
   )
   return Math.max(0, ...ends)
 }

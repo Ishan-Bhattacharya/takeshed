@@ -73,6 +73,48 @@ for (const halfConverted of [false, true]) {
   })
 }
 
+test('a stage 4 project opens, plays and saves again', async ({ page }) => {
+  await listen(page)
+  await page.goto('/')
+  await importFiles(page, [tone('riff.wav', 2)])
+  await expect(button(page, 'Remove riff')).toBeVisible()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.goto(BLANK)
+  // Puts the saved project back to exactly what stage 4 stored.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('tapeyard')
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const tx = request.result.transaction('projects', 'readwrite')
+          const all = tx.objectStore('projects').getAll()
+          all.onsuccess = () => {
+            for (const saved of all.result) {
+              saved.project.schemaVersion = 2
+              for (const track of saved.project.tracks) delete track.instrument
+              tx.objectStore('projects').put(saved)
+            }
+          }
+          tx.oncomplete = () => {
+            request.result.close()
+            resolve()
+          }
+        }
+      }),
+  )
+  await page.goto('/')
+  await expect(button(page, 'Remove riff')).toBeVisible()
+  await button(page, 'Play').click()
+  await expect.poll(() => loudest(page)).toBeGreaterThan(0.2)
+  await button(page, 'Stop').click()
+  await page.getByLabel('Project name').fill('Older song')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Project name')).toHaveValue('Older song')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('an original that cannot be converted is kept', async ({ page }) => {
   const original = Buffer.from('not audio at all')
   await seedStage1(page, original)

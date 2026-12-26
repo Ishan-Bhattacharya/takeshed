@@ -55,11 +55,16 @@ test('-60 dB is silence', () => {
 
 test('a version 1 project gets neutral settings', () => {
   const { master: _, ...rest } = p
-  const old = { ...rest, schemaVersion: 1, name: 'Old', tracks: p.tracks.map(({ mix: _mix, ...track }) => track) }
+  const old = { ...rest, schemaVersion: 1, name: 'Old', tracks: p.tracks.map(({ mix: _mix, instrument: _none, ...track }) => track) }
   expect(upgradeProject(structuredClone(old))).toEqual({ ...p, name: 'Old', master: defaultMaster })
   expect(upgradeProject(p)).toBe(p)
 })
 
+test('a version 2 project gets audio tracks, and is otherwise unchanged', () => {
+  const old = { ...p, schemaVersion: 2, tracks: p.tracks.map(({ instrument: _none, ...track }) => track) }
+  expect(upgradeProject(structuredClone(old))).toEqual(p)
+})
+
 test('a project from a newer version is refused', () => {
-  expect(() => upgradeProject({ ...p, schemaVersion: 3 })).toThrow(UnsupportedProjectError)
+  expect(() => upgradeProject({ ...p, schemaVersion: 4 })).toThrow(UnsupportedProjectError)
 })
