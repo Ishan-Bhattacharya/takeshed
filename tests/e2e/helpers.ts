@@ -54,3 +54,12 @@ export const listen = (page: Page) =>
     }
   })
 export const loudest = (page: Page) => page.evaluate(() => (window as unknown as { loudest: number }).loudest)
+
+/** Chromium with a simulated microphone, which beeps, and a simulated answer to the permission prompt. */
+export const fakeMicrophone = (answer: 'allow' | 'deny' = 'allow') => ({
+  args: [
+    '--use-fake-device-for-media-stream',
+    `--use-fake-ui-for-media-stream${answer === 'deny' ? '=deny' : ''}`,
+    '--autoplay-policy=no-user-gesture-required',
+  ],
+})

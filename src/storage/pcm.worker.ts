@@ -2,6 +2,8 @@
 /// which is what lets a take survive a crash.
 
 const FLUSH_EVERY_MS = 500
+/** If the audio thread is suspended, its end marker may never come. */
+const SINK_WAIT_MS = 2000
 const BYTES = Float32Array.BYTES_PER_ELEMENT
 
 // TypeScript only describes this in its worker library, which clashes with the page's.
@@ -84,7 +86,12 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
       if (!failed) reply({ written: message.ticket })
       return
     }
-    if (message.awaitSink && !sinkEnded) await new Promise<void>((resolve) => (onSinkEnd = resolve))
+    if (message.awaitSink && !sinkEnded) {
+      await new Promise<void>((resolve) => {
+        onSinkEnd = resolve
+        setTimeout(resolve, SINK_WAIT_MS)
+      })
+    }
     clearInterval(timer)
     try {
       // A write cut short by a full disk can end partway through a frame.
