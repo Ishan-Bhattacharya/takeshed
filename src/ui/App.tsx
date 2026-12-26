@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStudio } from '../app/useStudio'
 import { EditBar } from './EditBar'
+import { EffectsPanel } from './EffectsPanel'
 import { InputPanel } from './InputPanel'
 import { InputStrip } from './InputStrip'
+import { MixerPanel } from './MixerPanel'
 import { Timeline } from './Timeline'
 import { TrackHeads } from './TrackHeads'
 import { TransportBar } from './TransportBar'
 
+/** A slider only needs the arrow, Home, End and Page keys. */
 const isTyping = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+  (target instanceof HTMLInputElement && target.type !== 'range') || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
 export function App() {
   const { studio, state } = useStudio()
@@ -87,7 +90,7 @@ export function App() {
         void studio.importFiles([...event.dataTransfer.files])
       }}
     >
-      <TransportBar studio={studio} state={state} onImport={pickFiles} />
+      <TransportBar studio={studio} state={state} />
       <InputStrip
         studio={studio}
         state={state}
@@ -107,7 +110,7 @@ export function App() {
           </button>
         </div>
       )}
-      <EditBar studio={studio} state={state} onDelete={removeSelected} />
+      <EditBar studio={studio} state={state} onDelete={removeSelected} onImport={pickFiles} />
       <div className="board" ref={board}>
         <TrackHeads studio={studio} state={state} />
         <Timeline studio={studio} state={state} board={board} />
@@ -123,6 +126,8 @@ export function App() {
           </div>
         )}
       </div>
+      {state.drawer === 'mixer' && <MixerPanel studio={studio} state={state} />}
+      {state.drawer === 'effects' && <EffectsPanel studio={studio} state={state} />}
       <input
         ref={picker}
         type="file"

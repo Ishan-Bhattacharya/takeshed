@@ -4,7 +4,7 @@ import { Transport } from '../engine/transport'
 import { clipEndBeat, findClip } from '../model/clips'
 import { applyCommand, type Command } from '../model/commands'
 import { emptyHistory, record, redo, undo, type History, type Step } from '../model/history'
-import { isMixCommand } from '../model/mix'
+import { isMixCommand, type MixCommand } from '../model/mix'
 import { createProject, createTrack, usedAssetIds, type Id, type Project } from '../model/project'
 import { nextGridBeat, type Grid } from '../model/snap'
 import { secToBeats } from '../model/time'
@@ -18,7 +18,7 @@ import { importAudio, TRACK_COLORS, type FailedImport } from './importAudio'
 import { measureDelay } from './calibrate'
 import { rebuildPeaks } from './peaks'
 import { createRecorder, microphoneMessage, recoverTakes, type RecordingState } from './recording'
-import { loadSettings, saveSettings } from './settings'
+import { loadSettings, saveSettings, type Drawer } from './settings'
 import { storeAudio } from './storeAudio'
 
 const LOCK_WAIT_MS = 1000
@@ -31,6 +31,10 @@ export interface StudioState {
   canUndo: boolean
   canRedo: boolean
   selectedClipId: Id | null
+  /** The track whose effects are shown. */
+  selectedTrackId: Id | null
+  /** The panel open under the timeline. */
+  drawer: Drawer | null
   snap: Grid
   saveStatus: SaveStatus
   errors: string[]
@@ -108,6 +112,8 @@ export function createStudio() {
     canUndo: false,
     canRedo: false,
     selectedClipId: null,
+    selectedTrackId: null,
+    drawer: loadSettings().drawer,
     snap: loadSettings().snap,
     saveStatus: 'saved',
     errors: [],
@@ -245,15 +251,15 @@ export function createStudio() {
     update({ phase: 'ready', project, errors })
   }
 
-  function apply(command: Command, mergeKey?: string): void {
+  function apply(command: Command, mergeKey?: string, mergeMs?: number): void {
     const before = state.project
     const project = applyCommand(before, command)
     if (project === before) return
-    if (!beforeTake) history = record(history, before, project, performance.now(), mergeKey)
+    if (!beforeTake) history = record(history, before, project, performance.now(), mergeKey, mergeMs)
     else if (isMixCommand(command)) {
       // Undoing the take should leave this in place, so it becomes an earlier step.
       const changed = applyCommand(beforeTake, command)
-      history = record(history, beforeTake, changed, performance.now(), mergeKey)
+      history = record(history, beforeTake, changed, performance.now(), mergeKey, mergeMs)
       beforeTake = changed
     }
     show(project)
@@ -271,11 +277,14 @@ export function createStudio() {
   function show(project: Project): void {
     transport.setProject(project)
     const isArmed = project.tracks.some((track) => track.id === state.armedTrackId)
-    const isSelected = findClip(project, state.selectedClipId) !== null
+    const selected = findClip(project, state.selectedClipId)
+    const hasMoved = selected !== null && selected.track.id !== findClip(state.project, state.selectedClipId)?.track.id
+    const isTrackKept = project.tracks.some((track) => track.id === state.selectedTrackId)
     update({
       project,
       armedTrackId: isArmed ? state.armedTrackId : null,
-      selectedClipId: isSelected ? state.selectedClipId : null,
+      selectedClipId: selected ? state.selectedClipId : null,
+      selectedTrackId: hasMoved ? selected.track.id : isTrackKept ? state.selectedTrackId : null,
     })
     autosave.queue(project)
   }
@@ -284,12 +293,20 @@ export function createStudio() {
   const isTakeRunning = () => state.recording !== 'off' || state.isCalibrating
 
   /** Quick repeats with the same merge key are undone together. */
-  function dispatch(command: Command, mergeKey = command.type === 'setTempo' ? 'tempo' : undefined): void {
+  function dispatch(command: Command, mergeKey = command.type === 'setTempo' ? 'tempo' : undefined, mergeMs?: number): void {
     const isAllowed = command.type === 'renameProject' || (isMixCommand(command) && !state.isCalibrating)
     if (isTakeRunning() && !isAllowed) return
-    apply(command, mergeKey)
+    apply(command, mergeKey, mergeMs)
   }
 
+  /** For sliders. A whole drag is one step however long it takes, and so are quick key presses. */
+  function setMix(command: MixCommand, setting: string, drag: number | null): void {
+    const key = `mix-${command.type === 'setMaster' ? 'master' : command.trackId}-${setting}`
+    if (drag === null) dispatch(command, key)
+    else dispatch(command, `${key}-${drag}`, Infinity)
+  }
+
+  let isMixTooLoud = false
   const meter = { peak: 0, clipped: false }
   let preview: Promise<Microphone | null> | null = null
   let wantsPreview = false
@@ -380,6 +397,7 @@ export function createStudio() {
     if (state.phase !== 'ready' || state.isImporting || state.isCalibrating) return
     if (state.recording === 'off') {
       dropoutReported = false
+      isMixTooLoud = false
       transport.stop()
     }
     await recorder.toggle()
@@ -443,6 +461,7 @@ export function createStudio() {
       transport.stop()
     } else {
       dropoutReported = false
+      isMixTooLoud = false
       try {
         await transport.play()
       } catch {
@@ -453,7 +472,9 @@ export function createStudio() {
   }
 
   function selectClip(selectedClipId: Id | null): void {
-    if (selectedClipId !== state.selectedClipId) update({ selectedClipId })
+    if (selectedClipId === state.selectedClipId) return
+    const selectedTrackId = findClip(state.project, selectedClipId)?.track.id ?? state.selectedTrackId
+    update({ selectedClipId, selectedTrackId })
   }
 
   /** Runs an edit that makes a clip, and selects that clip if it was made. */
@@ -476,6 +497,22 @@ export function createStudio() {
     undo: () => step(undo),
     redo: () => step(redo),
     selectClip,
+    selectTrack(selectedTrackId: Id | null) {
+      if (selectedTrackId !== state.selectedTrackId) update({ selectedTrackId })
+    },
+    setDrawer(drawer: Drawer | null) {
+      saveSettings({ ...loadSettings(), drawer })
+      update({ drawer })
+    },
+    setMix,
+    /** The loudest recent sample of a track or of the whole mix, where 1 is full scale. */
+    peak(id: Id | 'master') {
+      const peak = mixer.peak(id)
+      if (id === 'master' && peak >= 1) isMixTooLoud = true
+      return peak
+    },
+    /** Whether the mix has reached full scale since playback last started. */
+    isMixTooLoud: () => isMixTooLoud,
     splitSelected() {
       const clipId = state.selectedClipId
       const beat = secToBeats(transport.positionSec, state.project.bpm)

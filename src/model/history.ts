@@ -28,11 +28,18 @@ const isSameArrangement = (a: Project, b: Project) =>
   a.tracks.length === b.tracks.length &&
   a.tracks.every((track, i) => isSameTrack(track, b.tracks[i]!))
 
-/** Call after a change. Quick repeats with the same key count as one step. */
-export function record(history: History, before: Project, after: Project, atMs: number, mergeKey?: string): History {
+/** Call after a change. Repeats with the same key, no further apart than mergeMs, count as one step. */
+export function record(
+  history: History,
+  before: Project,
+  after: Project,
+  atMs: number,
+  mergeKey?: string,
+  mergeMs = MERGE_MS,
+): History {
   if (isSameArrangement(before, after)) return history
   const last = mergeKey === undefined ? null : { mergeKey, atMs }
-  const isRepeat = history.last?.mergeKey === mergeKey && atMs - (history.last?.atMs ?? 0) <= MERGE_MS
+  const isRepeat = history.last?.mergeKey === mergeKey && atMs - (history.last?.atMs ?? 0) <= mergeMs
   if (last && isRepeat) return { ...history, last }
   return { past: [...history.past, before].slice(-HISTORY_LIMIT), future: [], last }
 }

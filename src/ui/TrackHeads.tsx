@@ -1,8 +1,9 @@
 import type { Studio, StudioState } from '../app/studio'
+import { MuteSolo, TrackVolume } from './TrackControls'
 import { HEADS_WIDTH, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 
 export function TrackHeads({ studio, state }: { studio: Studio; state: StudioState }) {
-  const { project, armedTrackId } = state
+  const { project, armedTrackId, selectedTrackId } = state
   const isBusy = state.recording !== 'off' || state.isCalibrating
   return (
     <div className="heads" style={{ width: HEADS_WIDTH }}>
@@ -16,11 +17,22 @@ export function TrackHeads({ studio, state }: { studio: Studio; state: StudioSta
       </div>
       <ul>
         {project.tracks.map((track) => (
-          <li key={track.id} style={{ height: ROW_HEIGHT }}>
+          <li
+            key={track.id}
+            className={track.id === selectedTrackId ? 'selected' : undefined}
+            style={{ height: ROW_HEIGHT }}
+            onClick={() => studio.selectTrack(track.id)}
+          >
             <span className="spine" style={{ background: track.color }} />
-            <span className="track-name" title={track.name}>
+            <button
+              type="button"
+              className="track-name"
+              title={track.name}
+              aria-pressed={track.id === selectedTrackId}
+              onClick={() => studio.selectTrack(track.id)}
+            >
               {track.name}
-            </span>
+            </button>
             <button
               type="button"
               className="arm"
@@ -45,6 +57,10 @@ export function TrackHeads({ studio, state }: { studio: Studio; state: StudioSta
                 <path d="M5.5 4.1 10 8.6l4.5-4.5 1.4 1.4-4.5 4.5 4.5 4.5-1.4 1.4-4.5-4.5-4.5 4.5-1.4-1.4L8.6 10 4.1 5.5z" />
               </svg>
             </button>
+            <div className="head-mix">
+              <MuteSolo studio={studio} track={track} disabled={state.isCalibrating} />
+              <TrackVolume studio={studio} track={track} disabled={state.isCalibrating} />
+            </div>
           </li>
         ))}
       </ul>

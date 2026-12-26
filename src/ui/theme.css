@@ -334,6 +334,14 @@ button:disabled {
   font: inherit;
   font-size: 14px;
 }
+.edit button[aria-expanded='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+}
+.edit .space {
+  flex: 1;
+}
 .edit label {
   display: flex;
   align-items: center;
@@ -351,7 +359,7 @@ button:disabled {
   display: flex;
   align-items: flex-start;
   flex: 1;
-  min-height: 0;
+  min-height: 280px;
   overflow: auto;
   /* Keeps clips brought into view clear of the track heads and ruler. */
   scroll-padding: 34px 0 0 224px;
@@ -388,24 +396,36 @@ button:disabled {
   list-style: none;
 }
 .heads li {
-  display: flex;
+  display: grid;
+  grid-template: 1fr 1fr / 14px minmax(0, 1fr) 32px 32px;
   align-items: center;
-  gap: 6px;
-  padding-right: 8px;
+  column-gap: 6px;
+  padding: 6px 8px 6px 0;
   border-bottom: 1px solid var(--line);
 }
+.heads li.selected {
+  background: var(--ruler);
+}
 .spine {
-  flex: none;
+  grid-row: 1 / 3;
   align-self: stretch;
-  width: 14px;
+  margin: -6px 0;
 }
 .track-name {
-  flex: 1;
-  margin-left: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.head-mix {
+  display: flex;
+  grid-column: 2 / 5;
+  align-items: center;
+  gap: 6px;
 }
 .arm,
 .remove {
@@ -507,4 +527,207 @@ button:disabled {
 .notice p {
   max-width: 46ch;
   color: var(--muted);
+}
+
+.drawer {
+  /* Gives way before the board does in a short window. */
+  flex: 0 100 240px;
+  min-height: 0;
+  overflow: auto;
+  background: var(--card);
+  border-top: 2px solid var(--ink);
+}
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.slider input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.slider input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.slider .value {
+  flex: none;
+  width: 58px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.mute,
+.solo {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--card);
+  font-size: 13px;
+  font-weight: 700;
+}
+.mute[aria-pressed='true'] {
+  border-color: var(--warn);
+  background: var(--warn);
+  color: var(--card);
+}
+.solo[aria-pressed='true'] {
+  border-color: #23645f;
+  background: #23645f;
+  color: var(--card);
+}
+
+.mixer {
+  display: flex;
+  overflow: hidden;
+}
+.channels {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.channel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 164px;
+  padding: 10px 12px;
+  border-top: 6px solid var(--ink);
+  border-right: 1px solid var(--line);
+}
+.channel.selected {
+  background: var(--ruler);
+}
+.channel.master {
+  width: 184px;
+  border-right: 0;
+  border-left: 2px solid var(--ink);
+}
+.channel-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.channel .meter {
+  flex-wrap: wrap;
+}
+.channel .meter-track {
+  width: 100%;
+}
+.channel .too-loud {
+  display: none;
+}
+.channel.master .too-loud {
+  display: inline;
+  order: 2;
+}
+.channel .slider {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+.channel .slider input {
+  flex: 0 0 100%;
+  order: 1;
+}
+.channel .slider .value {
+  width: auto;
+}
+.channel-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.effects {
+  padding: 10px 16px;
+}
+.effects p {
+  margin: 0;
+  color: var(--muted);
+}
+.effects h2 {
+  margin: 0 0 8px;
+  padding-left: 8px;
+  border-left: 6px solid;
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.effect-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.effects fieldset {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.effects legend {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  margin-bottom: 4px;
+  padding: 0;
+  font-weight: 600;
+}
+.effects .slider > span:first-child,
+.echo-time {
+  color: var(--muted);
+}
+.effects .slider > span:first-child {
+  flex: none;
+  width: 64px;
+}
+.effects fieldset p {
+  font-size: 13px;
+}
+.switch {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--card);
+}
+.switch span {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.switch[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+}
+.echo-time {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  gap: 8px;
+  font-size: 13px;
+}
+.echo-time select {
+  height: 24px;
+  margin-left: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
 }

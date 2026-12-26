@@ -24,7 +24,7 @@ export function InputStrip({ studio, state, isPanelOpen, onTogglePanel }: Props)
       >
         Input settings
       </button>
-      <LevelMeter studio={studio} />
+      <LevelMeter label="Input level" read={() => studio.meter} />
       {inputLabel && (
         <span className="input-name" title={inputLabel}>
           {inputLabel}

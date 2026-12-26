@@ -12,13 +12,19 @@ const GRID_NAMES = new Map<Grid, string>([
   [0.25, '1/4 beat'],
 ])
 
+const DRAWERS = [
+  ['mixer', 'Mixer'],
+  ['effects', 'Effects'],
+] as const
+
 interface Props {
   studio: Studio
   state: StudioState
   onDelete(): void
+  onImport(): void
 }
 
-export function EditBar({ studio, state, onDelete }: Props) {
+export function EditBar({ studio, state, onDelete, onImport }: Props) {
   const isBusy = state.recording !== 'off' || state.isCalibrating
   const hasSelection = state.selectedClipId !== null && !isBusy
   const canSplitNow = useCanSplit(studio, state)
@@ -59,6 +65,20 @@ export function EditBar({ studio, state, onDelete }: Props) {
       <button type="button" title="Delete (Delete)" disabled={!hasSelection} onClick={onDelete}>
         Delete
       </button>
+      <span className="space" />
+      <button type="button" onClick={onImport} disabled={state.isImporting || isBusy}>
+        {state.isImporting ? 'Importing…' : 'Import audio'}
+      </button>
+      {DRAWERS.map(([drawer, name]) => (
+        <button
+          key={drawer}
+          type="button"
+          aria-expanded={state.drawer === drawer}
+          onClick={() => studio.setDrawer(state.drawer === drawer ? null : drawer)}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   )
 }

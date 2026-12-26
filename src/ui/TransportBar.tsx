@@ -9,10 +9,9 @@ const SAVE_TEXT: Record<SaveStatus, string> = { saved: 'Saved', saving: 'Savingâ
 interface Props {
   studio: Studio
   state: StudioState
-  onImport(): void
 }
 
-export function TransportBar({ studio, state, onImport }: Props) {
+export function TransportBar({ studio, state }: Props) {
   const { project, isPlaying, metronomeOn, saveStatus, isImporting, recording } = state
   const isBusy = recording !== 'off' || state.isCalibrating
   return (
@@ -74,9 +73,6 @@ export function TransportBar({ studio, state, onImport }: Props) {
         <span className={`save ${saveStatus}`} role="status">
           {SAVE_TEXT[saveStatus]}
         </span>
-        <button type="button" className="primary" onClick={onImport} disabled={isImporting || isBusy}>
-          {isImporting ? 'Importingâ€¦' : 'Import audio'}
-        </button>
       </div>
     </header>
   )
