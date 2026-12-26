@@ -18,8 +18,9 @@ own. Drums and synths are computed in code, so there are no samples to license.
 
 ## Local first
 
-There is no server and no account. Recordings are private, everything works offline once loaded, and timing is entirely
-under our control. The price is that projects stay on one computer, unless they are saved as a file.
+There is no server and no account. Recordings are private, a song can be worked on without a connection
+once it is open, and timing is entirely under our control. Switching projects loads the page again, so that does need
+one. The price is that projects stay on one computer, unless they are saved as a file.
 
 Playback is built directly on Web Audio, not on a music library. Recording, clip editing and export need custom work
 either way, and a library's own idea of time would get in the middle of it.
@@ -28,7 +29,8 @@ either way, and a library's own idea of time would get in the middle of it.
 
 - **Recording:** one track at a time, after a one-bar count-in. Samples are written to disk during the take, so a crash
   loses about the last second at most. The take comes back when its project is next opened.
-- **Delay:** takes are moved by the delay the browser reports, or by one measured with Check timing.
+- **Delay:** takes are moved by the delay the browser reports, or by one measured with Check timing. Asking Firefox for its
+  output delay can freeze the page, so a typical figure stands in for it there.
 - **Microphone:** echo cancellation, noise suppression and automatic gain are off, because they damage music.
 - **Clips never change their audio.** Trimming and splitting only choose which part is heard.
 - **Tempo:** one per project. Changing it moves notes and clips. Audio keeps its length.
@@ -37,7 +39,8 @@ either way, and a library's own idea of time would get in the middle of it.
   slow.
 - **Saving:** shortly after each edit, with the state always visible.
 - **Several projects:** audio is deleted only when no saved project uses it. If one of them can't be read, nothing is
-  deleted. Opening another project reloads the page, so nothing of the old one lingers.
+  deleted. Audio in a project file saved lately also stays for a while, because the browser may still be copying it.
+  Opening another project reloads the page, so nothing of the old one lingers.
 - **Export:** rendered by the same mixer and note code as playback, then converted to 44.1 kHz and 16 bits.
 - **Size:** tested with 16 tracks and 10 minutes. That is not a limit.
 

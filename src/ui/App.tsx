@@ -8,6 +8,7 @@ import { InputStrip } from './InputStrip'
 import { isTyping } from './isTyping'
 import { MixerPanel } from './MixerPanel'
 import { NotesPanel } from './NotesPanel'
+import { Errors } from './Errors'
 import { Notice } from './Notice'
 import { ProjectsDialog } from './ProjectsDialog'
 import { Timeline } from './Timeline'
@@ -96,7 +97,8 @@ export function App() {
   if (state.phase === 'blocked') {
     return (
       <Notice title="This project can't be opened">
-        {state.blockedReason}
+        <Errors studio={studio} state={state} />
+        {state.isImporting ? 'Opening the file…' : state.blockedReason}
         <button type="button" className="toggle" onClick={() => setProjectsOpen(true)}>
           Projects
         </button>
@@ -124,18 +126,7 @@ export function App() {
         onTogglePanel={() => setWantsPanel(!isPanelOpen)}
       />
       {isPanelOpen && <InputPanel studio={studio} state={state} />}
-      {state.errors.length > 0 && (
-        <div className="errors" role="alert">
-          <ul>
-            {state.errors.map((message, i) => (
-              <li key={i}>{message}</li>
-            ))}
-          </ul>
-          <button type="button" onClick={studio.dismissErrors}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <Errors studio={studio} state={state} />
       <EditBar studio={studio} state={state} onDelete={removeSelected} onImport={pickFiles} />
       <div className="board" ref={board}>
         <TrackHeads studio={studio} state={state} />

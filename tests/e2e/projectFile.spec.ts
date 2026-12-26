@@ -45,7 +45,19 @@ test('saved, deleted and opened again, a project exports the same sound', async 
   await dialog(page).getByRole('button', { name: 'Delete Song' }).click()
   await dialog(page).getByRole('button', { name: 'Delete project' }).click()
   await expect(nameField(page)).toHaveValue('Untitled')
-  await expect.poll(() => storedFiles(page)).toEqual({})
+  // The browser may still be copying the audio into the file, so it goes only after a while.
+  await expect(button(page, 'Play')).toBeVisible()
+  expect(Object.keys(await storedFiles(page))).toHaveLength(1)
+  await page.evaluate(() => {
+    const later = Date.now() + 24 * 3600_000
+    Date.now = () => later
+  })
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date)
+    Date.now = () => now() + 24 * 3600_000
+  })
+  await page.reload()
+  await expect.poll(() => storedFiles(page).catch(() => null)).toEqual({})
   await openFile(page, file.bytes)
   await expect(nameField(page)).toHaveValue('Song: "one"')
   await expect(button(page, 'Remove riff')).toBeVisible()
@@ -61,7 +73,8 @@ test('opening a file twice makes two projects, and leaves the open one alone', a
   for (let i = 0; i < 2; i++) {
     await openFile(page, bytes)
     await expect(nameField(page)).toHaveValue('Song: "one"')
-    await expect.poll(async () => Object.keys(await storedFiles(page)).length).toBe(i + 2)
+    // Reading fails while the page reloads.
+    await expect.poll(async () => Object.keys(await storedFiles(page).catch(() => ({}))).length).toBe(i + 2)
   }
   await button(page, 'Projects').click()
   await expect(dialog(page).getByRole('listitem')).toHaveCount(3)
@@ -115,4 +128,29 @@ test('a project dropped on the page opens, after audio dropped with it is import
   await button(page, 'Projects').click()
   await dialog(page).getByRole('button', { name: 'Open Mine' }).click()
   await expect(button(page, 'Remove extra')).toBeVisible()
+})
+
+test('audio missing from the saved file is mentioned where it can be seen', async ({ page }) => {
+  await song(page)
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    for (const name of ['pcm', 'peaks']) await root.removeEntry(name, { recursive: true })
+  })
+  await page.reload()
+  await button(page, 'Dismiss').click()
+  await button(page, 'Projects').click()
+  await dialog(page).getByRole('button', { name: 'Save as a file' }).click()
+  await expect(page.getByRole('alert')).toContainText('saved without riff')
+  // Nothing lies over it.
+  await button(page, 'Dismiss').click({ timeout: 2000 })
+})
+
+test('a project can be saved as a file even when the browser refuses to store anything more', async ({ page }) => {
+  await song(page)
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+  })
+  expect((await saveFile(page)).name).toBe('Song one.tapeyard')
 })

@@ -103,10 +103,13 @@ const run = (page: Page, song: Song) =>
       signal: control.signal,
       onProgress(fraction: number) {
         progress.push(fraction)
-        if (song.abortAt !== undefined && fraction >= song.abortAt) control.abort()
+        if (song.abortAt === undefined || fraction < song.abortAt || control.signal.aborted) return
+        startedMs = performance.now()
+        control.abort()
       },
     }
-    const startedMs = performance.now()
+    /** Or cancelled. */
+    let startedMs = performance.now()
     let file: Blob
     let peakDb: number
     try {
@@ -237,7 +240,7 @@ test('cancelling stops the export quickly', async ({ page }) => {
   const result = await run(page, { sound: 'tones', clips: [[{ beat: 0, sec: 600 }]], abortAt: 0.02 })
   expect(result).toMatchObject({ failed: expect.stringMatching(/^AbortError/) })
   if (!('ms' in result)) throw new Error('not cancelled')
-  expect(result.ms).toBeLessThan(5000)
+  expect(result.ms).toBeLessThan(1000)
 })
 
 test('a cancelled or failed export gives its memory back', async ({ page }) => {
@@ -285,6 +288,12 @@ test('a browser that cannot pause a render still exports, up to a limit', async 
   expect(short).toMatchObject({ clicks: [0, 20 * 44_100] })
   const long = await run(page, { sound: 'click', clips: [[{ beat: 0, sec: 1900 }]], noSuspend: true })
   expect(long).toMatchObject({ failed: expect.stringContaining('Chrome or Edge') })
+})
+
+test('notes do not count towards that limit', async ({ page, browserName }) => {
+  test.skip(browserName !== 'firefox', 'Only Firefox exports without pausing, and others are slow at it')
+  const instruments = Array.from({ length: 8 }, (_, i) => notesTrack(i, drums, 480, hits(RIM, [0])))
+  expect(await run(page, { sound: 'click', clips: [], instruments, noSuspend: true })).toMatchObject({ sec: expect.closeTo(240, 0) })
 })
 
 /** Opens the app with ten-second tones, and answers with the Export button. */

@@ -37,6 +37,24 @@ test('clicking steps makes a beat that plays on time', async ({ page }) => {
   starts.forEach(({ sec }, i) => expect(Math.abs(sec - wanted[i]!)).toBeLessThan(0.001))
 })
 
+test('a slow redraw after pressing Play does not hold up the first beat', async ({ page }) => {
+  await cell(page, 'Rim', 1).click()
+  await page.evaluate(async (path) => {
+    const studio = ((await import(/* @vite-ignore */ path)) as typeof import('../../src/app/useStudio')).getStudio()
+    let isDone = false
+    studio.subscribe(() => {
+      if (isDone || !studio.getState().isPlaying) return
+      isDone = true
+      for (const end = performance.now() + 150; performance.now() < end; );
+    })
+  }, '/src/app/useStudio.ts')
+  await button(page, 'Play').click()
+  await playUntil(page, 1)
+  // Before that came the sound of clicking the step.
+  const [first] = (await heardStarts(page)).filter(({ sec }) => sec > -0.01)
+  expect(Math.abs(first!.sec)).toBeLessThan(0.001)
+})
+
 test('a painted row is one undo step, and painting starts by switching off if the first step was on', async ({ page }) => {
   const paint = async (from: number, to: number) => {
     await cell(page, 'Closed hat', from).hover()

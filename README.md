@@ -18,15 +18,15 @@ New here? Press **Open the demo song** on the empty page and look around.
 ## Your work stays with you
 
 Projects are kept inside this browser, on this computer. Clearing the browser's data for the site deletes them. To keep a
-copy, or to move to another computer, use **Projects > Save as a file**. Any archive program can open such a file, and
-your recordings are inside as ordinary WAV files.
+copy, or to move to another computer, use **Projects > Save as a file**, and check that the file is there before
+deleting anything. Any archive program can open such a file, and your recordings are inside as ordinary WAV files.
 
 ## Browsers
 
 | Browser | |
 |---|---|
 | Chrome, Edge, Chromium | Works, tested on every change |
-| Firefox | Works, tested on every change. Exports at most 30 minutes of audio clips, added up over all tracks. |
+| Firefox | Works, tested on every change. Doesn't reliably say how late its sound is, so use Check timing before recording. Exports at most 30 minutes of recorded or imported audio, added up over all tracks. |
 | Safari | Not tested. Reports are welcome. |
 | Phones and tablets | Not supported yet |
 

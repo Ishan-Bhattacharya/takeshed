@@ -16,7 +16,10 @@ const WATCH_MS = 100
 const NOTES_AHEAD_SEC = PAUSE_EVERY_SEC * 1.5
 /** Silence before the song, cut off again. A new compressor starts half closed, and would dull the first note. */
 const SETTLE_SEC = 0.5
-/** Without pausing, all audio has to be in memory at once. */
+/**
+ * Without pausing, all recorded and imported audio has to be in memory at once. Notes are not counted: 80 minutes of
+ * them take about 1.5 GB.
+ */
 const MAX_LOADED_MINUTES = 30
 const MAX_GROUPS = 3
 /** Every group needs memory for the whole song. This much sound takes about 700 MB. */
@@ -54,9 +57,12 @@ export async function renderMix(
   signal.throwIfAborted()
   const lengthSec = mixLengthSec(project)
   const heard = project.tracks.filter((track) => track.clips.length > 0 && isAudible(project, track))
-  const clipMinutes = heard.flatMap((track) => track.clips).reduce((sum, clip) => sum + clipDurationSec(clip, project.bpm), 0) / 60
-  if (!canPause() && clipMinutes > MAX_LOADED_MINUTES) {
-    throw new ExportError("This browser can't export a project this long. Open it in Chrome or Edge instead.")
+  const audioClips = heard.flatMap((track) => (track.instrument ? [] : track.clips))
+  const audioMinutes = audioClips.reduce((sum, clip) => sum + clipDurationSec(clip, project.bpm), 0) / 60
+  if (!canPause() && audioMinutes > MAX_LOADED_MINUTES) {
+    throw new ExportError(
+      "This browser can't export this much audio. In Projects, save it as a file, then open that in Chrome or Edge.",
+    )
   }
 
   // Each group renders on a processor core of its own. Volume and reverb act on every track separately,

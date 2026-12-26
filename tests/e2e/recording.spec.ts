@@ -224,6 +224,21 @@ test('record, stop, play, reload', async ({ page }) => {
   expect(take!.seconds[0]).toBeGreaterThan(0.8)
 })
 
+test('the output delay is used, except in Firefox, where asking for it can freeze the page', async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { asked: number }
+    w.asked = 0
+    Object.defineProperty(AudioContext.prototype, 'outputLatency', { get: () => ((w.asked += 1), 0.05) })
+  })
+  await page.goto('/')
+  await expect(button(page, 'Play')).toBeVisible()
+  await recordFor(page, 300)
+  await expect(clipOptions(page)).toHaveCount(1)
+  const asked = await page.evaluate(() => (window as unknown as { asked: number }).asked)
+  if (browserName === 'firefox') expect(asked).toBe(0)
+  else expect(asked).toBeGreaterThan(0)
+})
+
 test('arming one track disarms the other, and takes go to the armed one', async ({ page }) => {
   await page.goto('/')
   await addTrack(page)

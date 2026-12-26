@@ -1,4 +1,4 @@
-/** Where browsers differ in ways that can be heard, measured once when the page opens. */
+/** Where browsers differ in ways that can be heard. Measured once when the page opens, where that is possible. */
 
 const RATE = 48_000
 const DELAY_FRAMES = 1024
@@ -40,3 +40,16 @@ const [loopExtra, compressorCut] = isBrowser
 
 export const LOOP_EXTRA_FRAMES = loopExtra
 export const CUTS_COMPRESSOR_TAIL = compressorCut
+
+/** What Firefox reported in tests, give or take 6 ms. */
+const FIREFOX_OUTPUT_LATENCY_SEC = 0.04
+// The one thing here that can't be measured, because measuring it is what does the harm.
+const isFirefox = isBrowser && navigator.userAgent.includes('Firefox/')
+
+/**
+ * How long sound takes from the browser to the speakers. About one time in eighty, asking Firefox never returns, which
+ * freezes the page and loses the take being made. Check timing measures the real delay.
+ */
+export const outputLatencySec = (ctx: AudioContext): number =>
+  // Not every browser reports it.
+  isFirefox ? FIREFOX_OUTPUT_LATENCY_SEC : ctx.outputLatency || 0

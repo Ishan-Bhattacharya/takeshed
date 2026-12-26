@@ -1,4 +1,5 @@
 import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
+import { outputLatencySec } from '../engine/quirks'
 import { LiveNotes } from '../engine/liveNotes'
 import { Mixer } from '../engine/mixer'
 import { ExportError } from '../engine/render'
@@ -37,8 +38,10 @@ import { forget, isProjectFile, OpenFileError, openProjectFile, PROJECT_FILE, sa
 import { createRecorder, microphoneMessage, recoverTakes, type RecordingState } from './recording'
 import { loadSettings, saveSettings, type Drawer } from './settings'
 import { storeAudio } from './storeAudio'
+import { audioBeingSaved, noteBeingSaved } from './beingSaved'
 import { canKeepFiles } from './support'
 
+const SITE_WAIT_MS = 5000
 const LOCK_WAIT_MS = 1000
 /** One or two can happen to anyone, and may not even be heard. */
 const TOO_MANY_GAPS = 3
@@ -91,6 +94,13 @@ export interface StudioState {
 export type ExportResult = { ok: true; peakDb: number } | { ok: false; message: string }
 
 export type Studio = ReturnType<typeof createStudio>
+
+/** Whether opening the page again would work. Any answer will do. */
+const canReload = () =>
+  fetch(location.href, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(SITE_WAIT_MS) }).then(
+    () => true,
+    () => false,
+  )
 
 /** Resolves true once this tab owns the project, and keeps it until the tab closes. */
 function claimProject(): Promise<boolean> {
@@ -209,10 +219,10 @@ export function createStudio() {
     peaks.set(id, waveform)
   }
 
-  /** Audio that some project plays, or an interrupted take is waiting in. Null if that can't be known. */
+  /** Audio in some project, in an interrupted take, or in a file being saved. Null if that can't be known. */
   async function neededAudio(): Promise<Set<Id> | null> {
     const [used, takes] = await Promise.all([usedAudio(), takeJournal.list()])
-    return used && new Set([...used, ...takes.map(({ assetId }) => assetId)])
+    return used && new Set([...used, ...takes.map(({ assetId }) => assetId), ...audioBeingSaved()])
   }
 
   /** Forgets audio left behind by removed tracks or interrupted imports. Safe because this tab holds the lock. */
@@ -277,9 +287,22 @@ export function createStudio() {
     }
   }
 
+  /** A disk that is full now must not lock away what was kept before. */
+  async function hasSavedWork(): Promise<boolean> {
+    try {
+      return (await listProjects()).length > 0 || (await takeJournal.list()).length > 0
+    } catch {
+      return false
+    }
+  }
+
   async function open(): Promise<void> {
     if (!(await claimProject())) return update({ phase: 'locked' })
-    if (!(await canKeepFiles(store))) return update({ phase: 'noStorage' })
+    if (!(await hasSavedWork())) {
+      // What a deleted project left behind may be all that fills the disk.
+      await discardUnusedFiles(state.project)
+      if (!(await canKeepFiles(store))) return update({ phase: 'noStorage' })
+    }
     let project: Project
     let messages: string[]
     try {
@@ -320,15 +343,24 @@ export function createStudio() {
       await autosave.flush()
       if (state.saveStatus !== 'saved') return stay("Couldn't save this project, so it stays open. Try again.")
     }
+    if (!(await canReload())) {
+      return stay("Couldn't reach Tapeyard's site, so nothing was changed. Check your connection, and try again.")
+    }
     try {
       await choose()
     } catch {
       return stay("Your browser couldn't open the other project. Try again.")
     }
     const isUntouched = project.tracks.length === 0 && ['', 'Untitled'].includes(project.name.trim())
-    if (phase === 'ready' && isUntouched) await deleteProject(project.id).catch(() => {})
+    if (phase === 'ready' && isUntouched) await deleteIfEmpty(project.id).catch(() => {})
     location.reload()
     return true
+  }
+
+  /** Unless a take that couldn't be restored is still waiting for it. */
+  async function deleteIfEmpty(id: Id): Promise<void> {
+    const takes = await takeJournal.list()
+    if (!takes.some(({ projectId }) => projectId === id)) await deleteProject(id)
   }
 
   /** Opens a project file as a new project. */
@@ -353,6 +385,7 @@ export function createStudio() {
     try {
       const { file, missing } = await saveProjectFile(state.project, store)
       if (missing.length > 0) addErrors([`The file was saved without ${missing.join(', ')}, which couldn't be found.`])
+      noteBeingSaved(usedAssetIds(state.project), file.size)
       download(file, fileName(state.project.name, PROJECT_FILE))
     } catch {
       addErrors(["Couldn't save the project as a file. Try again."])
@@ -524,7 +557,7 @@ export function createStudio() {
     },
     latencySec: (microphone) =>
       // Not every browser reports all of these.
-      state.latencySec ?? (ctx.baseLatency || 0) + (ctx.outputLatency || 0) + microphone.reportedLatencySec,
+      state.latencySec ?? (ctx.baseLatency || 0) + outputLatencySec(ctx) + microphone.reportedLatencySec,
     getProject: () => state.project,
     getArmedTrack: () => state.armedTrackId,
     dispatch: apply,
@@ -663,6 +696,8 @@ export function createStudio() {
       isMixTooLoud = false
       try {
         await transport.play()
+        // Firefox starts sounds only once the page is idle for a moment, so that comes before redrawing it.
+        await new Promise((resolve) => setTimeout(resolve))
       } catch {
         reportNoAudio()
       }

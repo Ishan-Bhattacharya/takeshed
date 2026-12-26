@@ -41,7 +41,7 @@ export function ProjectsDialog({ studio, state, onClose }: Props) {
     ref.current?.focus()
   }
 
-  // If the switch fails, the message is on the page behind this window.
+  // If something goes wrong, the message is on the page behind this window.
   const leave = (go: () => Promise<unknown>) => {
     onClose()
     void go()
@@ -107,7 +107,7 @@ export function ProjectsDialog({ studio, state, onClose }: Props) {
           Open a file
         </button>
         {state.phase === 'ready' && (
-          <button type="button" className="toggle" onClick={() => void studio.saveFile()}>
+          <button type="button" className="toggle" onClick={() => leave(studio.saveFile)}>
             Save as a file
           </button>
         )}
