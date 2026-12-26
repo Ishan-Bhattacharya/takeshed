@@ -83,3 +83,7 @@ npm run build                     # type check and production build
 - `src/storage`: saved projects (IndexedDB) audio and waveforms (private file system), and unfinished takes
 - `src/app`: connects those to the interface
 - `src/ui`: what you see
+
+## Licence
+
+[MIT](LICENSE)
