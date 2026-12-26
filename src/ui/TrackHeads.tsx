@@ -1,5 +1,5 @@
 import type { Studio, StudioState } from '../app/studio'
-import { HEADS_WIDTH, ROW_HEIGHT, RULER_HEIGHT } from './Timeline'
+import { HEADS_WIDTH, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 
 export function TrackHeads({ studio, state }: { studio: Studio; state: StudioState }) {
   const { project, armedTrackId } = state

@@ -75,7 +75,7 @@ test('clicking the timeline moves the playhead', async ({ page }) => {
   await page.goto('/')
   await importFiles(page, [tone('long.wav', 20)])
   await expect(button(page, 'Remove long')).toBeVisible()
-  await page.getByRole('slider', { name: 'Playhead' }).click({ position: { x: 320, y: 60 } })
+  await page.locator('.ruler').click({ position: { x: 320, y: 15 } })
   await expect(position(page)).toHaveText(/^3\.1/)
 })
 

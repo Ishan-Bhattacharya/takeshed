@@ -392,3 +392,23 @@ test('undo does nothing during a take, and a cancelled take is not a step', asyn
   await studioStep(page, 'undo')
   expect(await undoState(page)).toMatchObject({ canUndo: false, tracks: 0 })
 })
+
+test('starting a take cancels a drag', async ({ page }) => {
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  await recordFor(page, 1000)
+  const clip = page.getByRole('option')
+  const box = (await clip.boundingBox())!
+  const name = await clip.getAttribute('aria-label')
+  await page.mouse.move(box.x + 20, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 220, box.y + 20, { steps: 4 })
+  await expect(clip).not.toHaveAttribute('aria-label', name!)
+  await page.keyboard.press('r')
+  await expect(status(page)).toHaveText(/^[1-4]$/)
+  await expect(clip).toHaveAttribute('aria-label', name!)
+  await page.mouse.up()
+  await page.keyboard.press('r')
+  await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(clip).toHaveAttribute('aria-label', name!)
+})

@@ -322,6 +322,8 @@ button:disabled {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Keeps clips brought into view clear of the track heads and ruler. */
+  scroll-padding: 34px 0 0 224px;
 }
 .heads {
   position: sticky;
@@ -399,7 +401,36 @@ button:disabled {
 }
 
 .lanes {
+  position: relative;
   flex: none;
+}
+.ruler {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.clip {
+  position: absolute;
+  border-radius: 4px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.clip:active {
+  cursor: grabbing;
+}
+.trim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(8px, 33%);
+  cursor: ew-resize;
+}
+.trim[data-part='start'] {
+  left: 0;
+}
+.trim[data-part='end'] {
+  right: 0;
 }
 .timeline {
   position: sticky;

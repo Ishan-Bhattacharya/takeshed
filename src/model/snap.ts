@@ -1,5 +1,6 @@
 /** Spacing of the grid in beats. Null when snapping is off. */
 export type Grid = number | null
+export const GRIDS: readonly Grid[] = [null, 4, 1, 0.5, 0.25]
 
 const TOLERANCE_BEATS = 0.01
 

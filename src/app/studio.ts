@@ -1,8 +1,10 @@
 import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
 import { Transport } from '../engine/transport'
+import { findClip } from '../model/clips'
 import { applyCommand, type Command } from '../model/commands'
 import { emptyHistory, record, redo, undo, type History, type Step } from '../model/history'
 import { createProject, usedAssetIds, type Id, type Project } from '../model/project'
+import type { Grid } from '../model/snap'
 import { createOpfsAssetStore } from '../storage/assetStore'
 import { createAutosave, type SaveStatus } from '../storage/autosave'
 import { createPcmStore, SAMPLE_RATE } from '../storage/pcmStore'
@@ -24,6 +26,8 @@ export interface StudioState {
   project: Project
   canUndo: boolean
   canRedo: boolean
+  selectedClipId: Id | null
+  snap: Grid
   saveStatus: SaveStatus
   errors: string[]
   isPlaying: boolean
@@ -95,6 +99,8 @@ export function createStudio() {
     project: createProject(),
     canUndo: false,
     canRedo: false,
+    selectedClipId: null,
+    snap: loadSettings().snap,
     saveStatus: 'saved',
     errors: [],
     isPlaying: false,
@@ -249,7 +255,12 @@ export function createStudio() {
   function show(project: Project): void {
     transport.setProject(project)
     const isArmed = project.tracks.some((track) => track.id === state.armedTrackId)
-    update({ project, armedTrackId: isArmed ? state.armedTrackId : null })
+    const isSelected = findClip(project, state.selectedClipId) !== null
+    update({
+      project,
+      armedTrackId: isArmed ? state.armedTrackId : null,
+      selectedClipId: isSelected ? state.selectedClipId : null,
+    })
     autosave.queue(project)
   }
 
@@ -437,6 +448,13 @@ export function createStudio() {
     dispatch,
     undo: () => step(undo),
     redo: () => step(redo),
+    selectClip(selectedClipId: Id | null) {
+      if (selectedClipId !== state.selectedClipId) update({ selectedClipId })
+    },
+    setSnap(snap: Grid) {
+      saveSettings({ ...loadSettings(), snap })
+      update({ snap })
+    },
     importFiles,
     togglePlay,
     toggleRecord,
