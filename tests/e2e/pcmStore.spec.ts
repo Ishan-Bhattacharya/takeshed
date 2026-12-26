@@ -115,7 +115,7 @@ test('knows whether there is room, and leaves nothing behind', async ({ page }) 
 })
 
 test('audio written before a crash survives', async ({ baseURL }) => {
-  const profile = mkdtempSync(join(tmpdir(), 'tapeyard-crash-'))
+  const profile = mkdtempSync(join(tmpdir(), 'takeshed-crash-'))
   try {
     let context = await chromium.launchPersistentContext(profile)
     let page = context.pages()[0]!

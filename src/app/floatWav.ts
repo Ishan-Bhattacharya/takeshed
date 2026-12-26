@@ -38,7 +38,7 @@ export async function readFloatWav(wav: Blob, channels: number): Promise<Blob> {
   const samples = wav.slice(HEADER_BYTES)
   const expected = floatWavHeader(channels, samples.size)
   if (samples.size % (channels * SAMPLE_BYTES) !== 0 || expected.some((byte, i) => byte !== header[i])) {
-    throw new Error('Not audio that Tapeyard saved.')
+    throw new Error('Not audio that Takeshed saved.')
   }
   return samples
 }

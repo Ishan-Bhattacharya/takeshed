@@ -1,4 +1,4 @@
-# Tapeyard
+# Takeshed
 
 A music studio that runs in your browser. Record, make beats and tunes, arrange, mix, and export a finished song. There
 is no account and no server: everything stays on your computer.
@@ -7,7 +7,7 @@ is no account and no server: everything stays on your computer.
 
 - **Record** from a microphone, in time with a metronome and your other tracks. If the browser crashes, the take is
   still there.
-- **Drums and synth** with a step grid and a piano roll. Every sound is computed by Tapeyard, so there are no samples.
+- **Drums and synth** with a step grid and a piano roll. Every sound is computed by Takeshed, so there are no samples.
 - **Arrange** by dragging, trimming, splitting and repeating clips, with undo for everything.
 - **Mix** with volume, pan, EQ, compressor, echo and reverb, even while recording.
 - **Export** a WAV that sounds the same as what you heard.
@@ -97,8 +97,8 @@ out, and the file runs on until echoes and reverb have faded.
 ## Help out
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, test and report a bug. [docs/design.md](docs/design.md)
-explains how Tapeyard works and why.
+explains how Takeshed works and why.
 
 ## Licence
 
-[MIT](LICENSE). Music you make with Tapeyard is entirely yours.
+[MIT](LICENSE). Music you make with Takeshed is entirely yours.

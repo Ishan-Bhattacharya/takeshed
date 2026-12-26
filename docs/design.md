@@ -1,6 +1,6 @@
 # Design
 
-Why Tapeyard is the way it is. For how to work on it, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+Why Takeshed is the way it is. For how to work on it, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Intent
 
@@ -46,7 +46,8 @@ either way, and a library's own idea of time would get in the middle of it.
 
 ## Project files
 
-A `.tapeyard` file is a plain tar archive. Any archive program opens it.
+A `.takeshed` file is a plain tar archive. Any archive program opens it. Takeshed was first called Tapeyard, so `.tapeyard`
+files open too, and what is stored in the browser still goes by that name.
 
 - `project.json` holds `project`, in the format of `src/model/project.ts`, and `audio`, which says where each recording
   is, by its id.
@@ -59,7 +60,7 @@ The format has a version. Older projects are upgraded in `src/model/upgrade.ts`,
 
 ## Browsers
 
-Chrome, Edge, Chromium and Firefox on a computer. Safari has the features Tapeyard needs, but nobody has tested it.
+Chrome, Edge, Chromium and Firefox on a computer. Safari has the features Takeshed needs, but nobody has tested it.
 
 ## Left out for now
 

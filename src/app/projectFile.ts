@@ -5,7 +5,9 @@ import { readTar, tar } from '../storage/tar'
 import { floatWavHeader, readFloatWav } from './floatWav'
 import { PeakBuilder } from './peaks'
 
-export const PROJECT_FILE = '.tapeyard'
+export const PROJECT_FILE = '.takeshed'
+/** The second is from when Takeshed was called Tapeyard. */
+export const PROJECT_FILES = [PROJECT_FILE, '.tapeyard']
 const INDEX = 'project.json'
 const SLICE_FRAMES = 96_000
 const MAX_INDEX_BYTES = 50_000_000
@@ -66,10 +68,10 @@ export async function openProjectFile(file: Blob, store: PcmStore): Promise<Proj
     await forget(stored, store)
     if (error instanceof OpenFileError) throw error
     if (error instanceof NewerFileError) {
-      throw new OpenFileError('This project was made with a newer version of Tapeyard.', { cause: error })
+      throw new OpenFileError('This project was made with a newer version of Takeshed.', { cause: error })
     }
     const isFull = error instanceof DOMException && error.name === 'QuotaExceededError'
-    throw new OpenFileError(isFull ? FULL : "This isn't a Tapeyard project, or it's damaged.", { cause: error })
+    throw new OpenFileError(isFull ? FULL : "This isn't a Takeshed project, or it's damaged.", { cause: error })
   }
 }
 
@@ -126,5 +128,6 @@ async function storeSamples({ id, channels }: AudioAsset, samples: Blob, store: 
   await store.savePeaks(id, builder.finish())
 }
 
-export const isProjectFile = (file: File) => file.name.toLowerCase().endsWith(PROJECT_FILE)
+export const isProjectFile = (file: File) =>
+  PROJECT_FILES.some((ending) => file.name.toLowerCase().endsWith(ending))
 

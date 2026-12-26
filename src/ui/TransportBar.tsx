@@ -19,7 +19,7 @@ export function TransportBar({ studio, state, onExport, onProjects }: Props) {
   return (
     <header className="bar">
       <div className="identity">
-        <span className="wordmark">Tapeyard</span>
+        <span className="wordmark">Takeshed</span>
         <input
           className="project-name"
           aria-label="Project name"

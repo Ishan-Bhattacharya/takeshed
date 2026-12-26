@@ -19,7 +19,7 @@ test('files come back with their names and contents', async () => {
 })
 
 test('other programs can open it, and what they make can be read', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'tapeyard-tar-'))
+  const folder = mkdtempSync(join(tmpdir(), 'takeshed-tar-'))
   try {
     writeFileSync(join(folder, 'a.tar'), Buffer.from(await tar(files.slice(0, 2)).arrayBuffer()))
     const run = (...args: string[]) => execFileSync('tar', args, { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })

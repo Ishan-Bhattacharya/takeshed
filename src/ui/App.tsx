@@ -85,7 +85,7 @@ export function App() {
   }
   if (state.phase === 'noStorage') {
     return (
-      <Notice title="Tapeyard can't keep your work here">
+      <Notice title="Takeshed can't keep your work here">
         Your browser won't let this page store files. That can happen in a private window, or when the disk is full. Try an
         ordinary window of a recent Chrome, Edge or Firefox.
       </Notice>

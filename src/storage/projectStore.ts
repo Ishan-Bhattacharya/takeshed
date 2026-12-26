@@ -3,7 +3,7 @@ import { usedAssetIds, type Id, type Project } from '../model/project'
 import { upgradeProject } from '../model/upgrade'
 import type { TakeNote } from './takeJournal'
 
-interface TapeyardDB extends DBSchema {
+interface TakeshedDB extends DBSchema {
   projects: {
     key: Id
     value: { id: Id; savedAt: number; project: Project }
@@ -12,10 +12,11 @@ interface TapeyardDB extends DBSchema {
   takes: { key: Id; value: TakeNote }
 }
 
-let connection: Promise<IDBPDatabase<TapeyardDB>> | null = null
+let connection: Promise<IDBPDatabase<TakeshedDB>> | null = null
 
-export function database(): Promise<IDBPDatabase<TapeyardDB>> {
-  connection ??= openDB<TapeyardDB>('tapeyard', 2, {
+/** Everything stored in the browser keeps the app's first name, Tapeyard, because renaming it would lose people's work. */
+export function database(): Promise<IDBPDatabase<TakeshedDB>> {
+  connection ??= openDB<TakeshedDB>('tapeyard', 2, {
     upgrade(db, from) {
       if (from < 1) db.createObjectStore('projects', { keyPath: 'id' }).createIndex('savedAt', 'savedAt')
       if (from < 2) db.createObjectStore('takes', { keyPath: 'assetId' })

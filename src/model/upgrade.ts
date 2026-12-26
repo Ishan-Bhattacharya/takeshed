@@ -3,7 +3,7 @@ import type { Project, Track } from './project'
 
 export class UnsupportedProjectError extends Error {
   constructor(version: unknown) {
-    super(`This project uses format ${String(version)}, which this version of Tapeyard cannot open.`)
+    super(`This project uses format ${String(version)}, which this version of Takeshed cannot open.`)
     this.name = 'UnsupportedProjectError'
   }
 }

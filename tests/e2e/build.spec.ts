@@ -17,7 +17,7 @@ let server: Server
 let address: string
 
 test.beforeAll(async () => {
-  directory = mkdtempSync(join(tmpdir(), 'tapeyard-build-'))
+  directory = mkdtempSync(join(tmpdir(), 'takeshed-build-'))
   await build({ mode: 'production', logLevel: 'error', build: { outDir: directory, emptyOutDir: true } })
   server = createServer(({ url = '' }, response) => {
     const path = normalize(new URL(url, 'http://localhost').pathname)

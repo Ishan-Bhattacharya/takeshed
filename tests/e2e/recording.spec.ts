@@ -71,7 +71,7 @@ const calibrate = (page: Page) =>
   )
 
 for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the page frozen since the count-in' : ''} is recovered on the next open, once`, async ({ playwright, baseURL }) => {
-  const profile = mkdtempSync(join(tmpdir(), 'tapeyard-take-'))
+  const profile = mkdtempSync(join(tmpdir(), 'takeshed-take-'))
   const launch = async () => {
     const context = await playwright.chromium.launchPersistentContext(profile, fakeMicrophone())
     const page = context.pages()[0]!

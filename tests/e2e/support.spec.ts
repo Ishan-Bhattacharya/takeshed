@@ -10,7 +10,7 @@ for (const [what, remove] of Object.entries<() => void>({
   test(`without ${what}, the page names browsers that work`, async ({ page }) => {
     await page.addInitScript(remove)
     await page.goto('/')
-    await expect(page.getByRole('heading')).toHaveText("Tapeyard can't run in this browser")
+    await expect(page.getByRole('heading')).toHaveText("Takeshed can't run in this browser")
     await expect(page.getByText('Chrome, Edge or Firefox')).toBeVisible()
   })
 }
@@ -20,7 +20,7 @@ test('where files may not be kept, as in some private windows, it says so before
     StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException('no', 'SecurityError'))
   })
   await page.goto('/')
-  await expect(page.getByRole('heading')).toHaveText("Tapeyard can't keep your work here")
+  await expect(page.getByRole('heading')).toHaveText("Takeshed can't keep your work here")
   await expect(button(page, 'Play')).toHaveCount(0)
 })
 

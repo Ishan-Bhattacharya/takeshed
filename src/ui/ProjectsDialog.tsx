@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { PROJECT_FILE } from '../app/projectFile'
+import { PROJECT_FILES } from '../app/projectFile'
 import type { Studio, StudioState } from '../app/studio'
 import type { Id } from '../model/project'
 import type { ProjectSummary } from '../storage/projectStore'
@@ -118,7 +118,7 @@ export function ProjectsDialog({ studio, state, onClose }: Props) {
       <input
         ref={picker}
         type="file"
-        accept={PROJECT_FILE}
+        accept={PROJECT_FILES.join()}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0]

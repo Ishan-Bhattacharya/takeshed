@@ -23,7 +23,7 @@ async function saveFile(page: Page) {
   await page.keyboard.press('Escape')
   return { name: file.suggestedFilename(), bytes: readFileSync((await file.path())!) }
 }
-async function openFile(page: Page, buffer: Buffer, name = 'shared.tapeyard') {
+async function openFile(page: Page, buffer: Buffer, name = 'shared.takeshed') {
   await button(page, 'Projects').click()
   await dialog(page).locator('input[type=file]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
 }
@@ -40,7 +40,7 @@ test('saved, deleted and opened again, a project exports the same sound', async 
   await song(page)
   const before = await exportSong(page)
   const file = await saveFile(page)
-  expect(file.name).toBe('Song one.tapeyard')
+  expect(file.name).toBe('Song one.takeshed')
   await button(page, 'Projects').click()
   await dialog(page).getByRole('button', { name: 'Delete Song' }).click()
   await dialog(page).getByRole('button', { name: 'Delete project' }).click()
@@ -89,7 +89,7 @@ test('a damaged file leaves everything as it was', async ({ page }) => {
   wrongSound[wrongSound.indexOf('WAVEfmt ') + 12] = 1
   for (const damaged of [bytes.subarray(0, bytes.length / 2), Buffer.from('not a project'), wrongSound]) {
     await openFile(page, damaged)
-    await expect(page.getByRole('alert')).toContainText("isn't a Tapeyard project, or it's damaged")
+    await expect(page.getByRole('alert')).toContainText("isn't a Takeshed project, or it's damaged")
     await button(page, 'Dismiss').click()
     expect(await storedFiles(page)).toEqual(before)
     await expect(nameField(page)).toHaveValue('Song: "one"')
@@ -110,25 +110,26 @@ test('without enough space, nothing is left behind', async ({ page }) => {
   await expect(button(page, 'Remove riff')).toBeVisible()
 })
 
-test('a project dropped on the page opens, after audio dropped with it is imported', async ({ page }) => {
-  await song(page)
-  const { bytes } = await saveFile(page)
-  await nameField(page).fill('Mine')
-  await saved(page)
-  await page.evaluate(
-    ({ project, audio }) => {
-      const data = new DataTransfer()
-      data.items.add(new File([new Uint8Array(project)], 'shared.TAPEYARD'))
-      data.items.add(new File([new Uint8Array(audio)], 'extra.wav', { type: 'audio/wav' }))
-      document.querySelector('.studio')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true }))
-    },
-    { project: [...bytes], audio: [...tone('extra.wav').buffer] },
-  )
-  await expect(nameField(page)).toHaveValue('Song: "one"')
-  await button(page, 'Projects').click()
-  await dialog(page).getByRole('button', { name: 'Open Mine' }).click()
-  await expect(button(page, 'Remove extra')).toBeVisible()
-})
+for (const ending of ['TAKESHED', 'tapeyard'])
+  test(`a .${ending} project dropped on the page opens, after audio dropped with it is imported`, async ({ page }) => {
+    await song(page)
+    const { bytes } = await saveFile(page)
+    await nameField(page).fill('Mine')
+    await saved(page)
+    await page.evaluate(
+      ({ project, audio, ending }) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(project)], `shared.${ending}`))
+        data.items.add(new File([new Uint8Array(audio)], 'extra.wav', { type: 'audio/wav' }))
+        document.querySelector('.studio')!.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true }))
+      },
+      { ending, project: [...bytes], audio: [...tone('extra.wav').buffer] },
+    )
+    await expect(nameField(page)).toHaveValue('Song: "one"')
+    await button(page, 'Projects').click()
+    await dialog(page).getByRole('button', { name: 'Open Mine' }).click()
+    await expect(button(page, 'Remove extra')).toBeVisible()
+  })
 
 test('audio missing from the saved file is mentioned where it can be seen', async ({ page }) => {
   await song(page)
@@ -152,5 +153,5 @@ test('a project can be saved as a file even when the browser refuses to store an
       throw new DOMException('full', 'QuotaExceededError')
     }
   })
-  expect((await saveFile(page)).name).toBe('Song one.tapeyard')
+  expect((await saveFile(page)).name).toBe('Song one.takeshed')
 })

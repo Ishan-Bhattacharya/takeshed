@@ -86,7 +86,7 @@ function track(name: string, color: string, instrument: Instrument, change: Trac
   return { ...createTrack({ id: crypto.randomUUID(), name, color, instrument, clips }), mix }
 }
 
-/** A short original piece for trying Tapeyard out. Eighteen bars, all played by the built-in instruments. */
+/** A short original piece for trying Takeshed out. Eighteen bars, all played by the built-in instruments. */
 export function demoSong(): Project {
   return {
     ...createProject('Night Bus'),

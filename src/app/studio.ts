@@ -279,7 +279,7 @@ export function createStudio() {
       const { project, recovered } = await recoverTakes(from, notes, store)
       if (recovered.length > 0) await saveProject(project)
       await Promise.all(notes.map((note) => takeJournal.remove(note.assetId)))
-      const messages = recovered.map((name) => `Recovered ${name}, which was cut off when Tapeyard last closed.`)
+      const messages = recovered.map((name) => `Recovered ${name}, which was cut off when Takeshed last closed.`)
       return { project, messages, canTidy: true }
     } catch {
       const message = "Couldn't check for an interrupted recording. Reload to try again."
@@ -314,7 +314,7 @@ export function createStudio() {
       const blockedReason =
         error instanceof UnsupportedProjectError
           ? error.message
-          : "Your browser wouldn't let Tapeyard open its saved work. Reload to try again."
+          : "Your browser wouldn't let Takeshed open its saved work. Reload to try again."
       return update({ phase: 'blocked', blockedReason })
     }
     const errors = [...messages, ...(await loadAudio(project))]
@@ -344,7 +344,7 @@ export function createStudio() {
       if (state.saveStatus !== 'saved') return stay("Couldn't save this project, so it stays open. Try again.")
     }
     if (!(await canReload())) {
-      return stay("Couldn't reach Tapeyard's site, so nothing was changed. Check your connection, and try again.")
+      return stay("Couldn't reach Takeshed's site, so nothing was changed. Check your connection, and try again.")
     }
     try {
       await choose()

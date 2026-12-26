@@ -10,7 +10,7 @@ createRoot(document.getElementById('root')!).render(
     {canRun() ? (
       <App />
     ) : (
-      <Notice title="Tapeyard can't run in this browser">
+      <Notice title="Takeshed can't run in this browser">
         {window.isSecureContext
           ? 'It needs a recent version of Chrome, Edge or Firefox on a computer.'
           : 'Browsers only allow recording and storage on a secure address, which starts with https. With one, use a recent Chrome, Edge or Firefox.'}

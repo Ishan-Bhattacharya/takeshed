@@ -22,7 +22,7 @@ const END_CAUSES: Record<Exclude<EndReason, 'stopped'>, string> = {
 }
 
 export const MICROPHONE_MESSAGES: Record<MicrophoneError['reason'], string> = {
-  denied: "Tapeyard isn't allowed to use your microphone. Allow it in your browser's site settings, then try again.",
+  denied: "Takeshed isn't allowed to use your microphone. Allow it in your browser's site settings, then try again.",
   missing: 'No microphone found. Connect one, then try again.',
   busy: "Your microphone couldn't be started. Another app may be using it.",
   unknown: "Your microphone couldn't be started. Try again, or choose another one in input settings.",
