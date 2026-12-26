@@ -23,6 +23,22 @@ export async function exportWav(
   return { file: new Blob([file], { type: 'audio/wav' }), peakDb: 20 * Math.log10(peak) }
 }
 
+/** The project's name, without characters that file systems refuse. */
+export function exportFileName(projectName: string): string {
+  const clean = projectName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/^[\s.]+|[\s.]+$/g, '')
+  return `${clean || 'Untitled'}.wav`
+}
+
+/** Hands a file to the browser to save. */
+export function download(file: Blob, name: string): void {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = name
+  link.click()
+  // The browser needs the address until it has begun saving.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
+
 function convert(request: WavRequest, signal: AbortSignal): Promise<WavReply> {
   const worker = new Worker(new URL('./wav.worker.ts', import.meta.url), { type: 'module' })
   return new Promise<WavReply>((resolve, reject) => {

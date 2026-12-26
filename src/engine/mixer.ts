@@ -15,6 +15,8 @@ const GLIDE_SEC = 0.01
 /** A new effect hears this much sound before it is faded in. A compressor needs the most time to settle. */
 const LEAD_SEC = 0.15
 const FADE_SEC = 0.003
+/** After this many times its rate, a glide has less than 0.01% to go. */
+const GLIDE_RATES = 10
 const CLEAN_UP_MS = 200
 const METER_FRAMES = 2048
 const SILENCE = 0.001
@@ -80,6 +82,8 @@ export class Mixer {
   private readonly reverbIn: GainNode
   private readonly reverb: Slot
   private readonly meters = new Map<AudioNode, AnalyserNode[]>()
+  /** Where each setting is heading, so that only changes are sent. */
+  private readonly targets = new WeakMap<AudioParam, number>()
   private readonly samples = new Float32Array(METER_FRAMES)
 
   constructor(
@@ -138,8 +142,7 @@ export class Mixer {
 
   /** Fades a unit in or out. Faders that start together always add up to one. */
   fade(param: AudioParam, target: number): void {
-    if (this.isIdle) param.value = target
-    else param.setTargetAtTime(target, this.ctx.currentTime + LEAD_SEC, FADE_SEC)
+    this.move(param, target, LEAD_SEC, FADE_SEC)
   }
 
   /** Runs once fades that start now are over. */
@@ -158,8 +161,22 @@ export class Mixer {
   }
 
   private glide(param: AudioParam, target: number): void {
-    if (this.isIdle) param.value = target
-    else param.setTargetAtTime(target, this.ctx.currentTime, GLIDE_SEC)
+    this.move(param, target, 0, GLIDE_SEC)
+  }
+
+  private move(param: AudioParam, target: number, delaySec: number, rateSec: number): void {
+    if ((this.targets.get(param) ?? param.value) === Math.fround(target)) return
+    this.targets.set(param, Math.fround(target))
+    if (this.isIdle) {
+      param.value = target
+      return
+    }
+    const { currentTime } = this.ctx
+    const startAt = currentTime + delaySec
+    param.cancelScheduledValues(currentTime)
+    param.setTargetAtTime(target, startAt, rateSec)
+    // Left to itself, a glide goes on for good, and costs far more than a fixed value.
+    param.setValueAtTime(target, startAt + rateSec * GLIDE_RATES)
   }
 
   private createStrip(): Strip {

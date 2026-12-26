@@ -142,10 +142,6 @@ button:disabled {
   background: var(--ink);
   color: var(--card);
 }
-.primary:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
 .save {
   color: var(--muted);
   white-space: nowrap;
@@ -511,6 +507,40 @@ button:disabled {
 .empty p {
   margin: 0 0 18px;
   color: var(--muted);
+}
+
+.export {
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+}
+.export::backdrop {
+  background: rgb(36 31 26 / 0.45);
+}
+.export h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+.export p {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+.export p[role='alert'] {
+  color: var(--warn);
+}
+.export progress {
+  width: 100%;
+  height: 12px;
+  margin-bottom: 16px;
+  accent-color: #2f7f79;
+}
+.export-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 .notice {

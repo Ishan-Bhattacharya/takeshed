@@ -3,9 +3,9 @@
 An original recording studio that runs in the browser. Projects and audio stay on your device;
 there is no server and no account.
 
-Working now (stages 1 to 3): import audio files, record from a microphone in time with a
-metronome and other tracks, arrange clips with undo, change tempo, and have the project saved
-automatically. Mixing, export, drums and synth come in later stages. See `docs/superpowers/specs/2026-12-26-studio-design.md`.
+Working now (stages 1 to 4): import audio files, record from a microphone in time with a
+metronome and other tracks, arrange clips with undo, mix with effects, export a WAV, change tempo,
+and have the project saved automatically. Drums and synth come in later stages. See `docs/superpowers/specs/2026-12-26-studio-design.md`.
 
 ## Run it
 
@@ -35,6 +35,20 @@ If the browser closes during a take, reopen Tapeyard and the take is put back.
 
 Editing never changes the audio itself. Where clips overlap, the one edited last is heard. Audio clips
 are not stretched, so settle the tempo before splitting them.
+
+## Mix
+
+- Every track has Mute, Solo and volume beside its name. Mixer adds pan, level meters and Master.
+- Effects shows EQ, compressor, echo and reverb for the selected track. Reverb length is shared by all tracks.
+- Double-click a slider to reset it. Mixing also works while recording, and never changes the audio itself.
+- If Master says Too loud, turn it down.
+
+Projects saved by this version can't be opened by earlier ones.
+
+## Export
+
+Export saves what you hear, without the metronome, as a 16-bit stereo WAV at 44.1 kHz. Muted tracks are left
+out, and the file runs on until echoes and reverb have faded.
 
 ## Check it
 

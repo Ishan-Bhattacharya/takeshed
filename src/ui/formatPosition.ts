@@ -8,3 +8,9 @@ export function formatPosition(sec: number, bpm: number, beatsPerBar: number): s
   const seconds = ((tenths % 600) / 10).toFixed(1).padStart(4, '0')
   return `${Math.floor(beat / beatsPerBar) + 1}.${(beat % beatsPerBar) + 1}  ${Math.floor(tenths / 600)}:${seconds}`
 }
+
+/** Minutes and seconds, such as 3:07. */
+export function formatMinutes(sec: number): string {
+  const whole = Math.round(sec)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}

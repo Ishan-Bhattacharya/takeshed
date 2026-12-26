@@ -1,3 +1,4 @@
+import { isAudible } from '../model/mix'
 import type { Project } from '../model/project'
 import { Mixer, MIXER_DELAY_SEC, tailSec } from './mixer'
 import { planClips, projectEndSec } from './plan'
@@ -9,6 +10,8 @@ const PAUSE_EVERY_SEC = 2
 const SETTLE_SEC = 0.5
 /** Without pausing, all audio has to be in memory at once. */
 const MAX_LOADED_MINUTES = 30
+/** Every group needs memory for the whole song. */
+const MAX_GROUPS = 3
 /** Clip lengths are rounded, so a read may run past the end of its file by a sample or two. */
 const SHORT_BY_FRAMES = 100
 
@@ -38,15 +41,56 @@ export async function renderMix(
 ): Promise<[left: Float32Array, right: Float32Array]> {
   signal.throwIfAborted()
   const lengthSec = mixLengthSec(project)
-  const skipFrames = Math.round((SETTLE_SEC + MIXER_DELAY_SEC) * RENDER_RATE)
-  const ctx = new OfflineAudioContext(2, Math.max(1, Math.round(lengthSec * RENDER_RATE)) + skipFrames, RENDER_RATE)
-  const canPause = 'suspend' in ctx
-  const planned = planClips(project, 0)
-  const loadedMinutes = planned.reduce((sum, clip) => sum + clip.durationSec, 0) / 60
-  if (!canPause && loadedMinutes > MAX_LOADED_MINUTES) {
+  const heard = project.tracks.filter((track) => track.clips.length > 0 && isAudible(project, track))
+  const clipMinutes = heard.flatMap((track) => track.clips).reduce((sum, clip) => sum + clip.durationSec, 0) / 60
+  if (!canPause() && clipMinutes > MAX_LOADED_MINUTES) {
     throw new ExportError("This browser can't export a project this long. Open it in Chrome or Edge instead.")
   }
 
+  // Each group renders on a processor core of its own. Volume and reverb act on every track separately,
+  // so the groups add up to exactly what one mixer would give.
+  const count = Math.max(1, Math.min(MAX_GROUPS, navigator.hardwareConcurrency - 1, heard.length))
+  const groups = Array.from({ length: count }, (_, group) => heard.filter((_track, i) => i % count === group))
+  const done = groups.map(() => 0)
+  // Ends the other groups when one fails.
+  const failure = new AbortController()
+  const either = AbortSignal.any([signal, failure.signal])
+  try {
+    const parts = await Promise.all(
+      groups.map((tracks, group) =>
+        renderPart({ ...project, tracks }, lengthSec, read, {
+          signal: either,
+          onProgress(fraction) {
+            done[group] = fraction
+            onProgress(done.reduce((sum, each) => sum + each, 0) / count)
+          },
+        }),
+      ),
+    )
+    const [mix, ...others] = parts
+    for (const part of others) {
+      part.forEach((side, channel) => {
+        const sum = mix![channel]!
+        for (let i = 0; i < sum.length; i++) sum[i]! += side[i]!
+      })
+    }
+    return mix!
+  } catch (error) {
+    failure.abort()
+    throw error
+  }
+}
+
+const canPause = () => 'suspend' in OfflineAudioContext.prototype
+
+function renderPart(
+  project: Project,
+  lengthSec: number,
+  read: ReadAudio,
+  { signal, onProgress }: RenderOptions,
+): Promise<[left: Float32Array, right: Float32Array]> {
+  const skipFrames = Math.round((SETTLE_SEC + MIXER_DELAY_SEC) * RENDER_RATE)
+  const ctx = new OfflineAudioContext(2, Math.max(1, Math.round(lengthSec * RENDER_RATE)) + skipFrames, RENDER_RATE)
   return new Promise((resolve, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true })
     const readAll: ReadAudio = async (assetId, from, frames) => {
@@ -68,10 +112,10 @@ export async function renderMix(
       const mixer = new Mixer(ctx, ctx.destination)
       mixer.setProject(project)
       const player = new StreamPlayer(ctx, (trackId) => mixer.input(trackId), readAll, () => {})
-      await player.prepare(planned)
+      await player.prepare(planClips(project, 0))
       player.start(SETTLE_SEC)
-      await player.pump(canPause ? undefined : lengthSec)
-      if (canPause) {
+      await player.pump(canPause() ? undefined : lengthSec)
+      if (canPause()) {
         for (let at = PAUSE_EVERY_SEC; at < lengthSec; at += PAUSE_EVERY_SEC) {
           void ctx.suspend(at).then(async () => {
             // Left paused, an abandoned render is simply thrown away.

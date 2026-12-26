@@ -245,3 +245,43 @@ test('the tail covers echoes and reverb', async ({ page }) => {
   expect(tailSec).toBeLessThan(4.5)
   expect(db(peak(left, Math.round((0.106 + tailSec) * RATE)))).toBeLessThan(-60)
 })
+
+test('a change glides only what changed, and the glide ends', async ({ page }) => {
+  await page.goto(BLANK)
+  const { glides, endings } = await page.evaluate(async () => {
+    const paths = ['/src/engine/mixer.ts', '/src/model/commands.ts', '/src/model/project.ts']
+    const [{ Mixer }, { applyCommand }, { createProject, createTrack }] = (await Promise.all(
+      paths.map((path) => import(/* @vite-ignore */ path)),
+    )) as [
+      typeof import('../../src/engine/mixer'),
+      typeof import('../../src/model/commands'),
+      typeof import('../../src/model/project'),
+    ]
+    const change = { eq: { lowDb: 3 }, compressor: { on: true }, echo: { on: true }, reverb: 0.3 }
+    let project = { ...createProject(), tracks: ['a', 'b', 'c'].map((id) => createTrack({ id, name: '', color: '' })) }
+    for (const trackId of ['a', 'b', 'c']) project = applyCommand(project, { type: 'setTrackMix', trackId, change })
+    const ctx = new OfflineAudioContext(2, 48_000, 48_000)
+    const mixer = new Mixer(ctx, ctx.destination)
+    mixer.setProject(project)
+    const calls = { glides: 0, endings: 0 }
+    const { setTargetAtTime, setValueAtTime } = AudioParam.prototype
+    AudioParam.prototype.setTargetAtTime = function (...args) {
+      calls.glides++
+      return setTargetAtTime.apply(this, args)
+    }
+    AudioParam.prototype.setValueAtTime = function (...args) {
+      calls.endings++
+      return setValueAtTime.apply(this, args)
+    }
+    void ctx.suspend(0.5).then(() => {
+      mixer.setProject(applyCommand(project, { type: 'setTrackMix', trackId: 'b', change: { volumeDb: -6 } }))
+      return ctx.resume()
+    })
+    await ctx.startRendering()
+    return calls
+  })
+  // The left and right volume of one track.
+  expect(glides).toBe(2)
+  // A glide that is never ended keeps the browser working on it for good.
+  expect(endings).toBe(2)
+})

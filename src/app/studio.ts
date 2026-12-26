@@ -1,5 +1,7 @@
 import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
 import { Mixer } from '../engine/mixer'
+import { ExportError } from '../engine/render'
+import type { ReadAudio } from '../engine/streamPlayer'
 import { Transport } from '../engine/transport'
 import { clipEndBeat, findClip } from '../model/clips'
 import { applyCommand, type Command } from '../model/commands'
@@ -14,6 +16,7 @@ import { createAutosave, type SaveStatus } from '../storage/autosave'
 import { createPcmStore, SAMPLE_RATE } from '../storage/pcmStore'
 import { takeJournal } from '../storage/takeJournal'
 import { loadLatestProject, saveProject } from '../storage/projectStore'
+import { download, exportFileName, exportWav } from './exportWav'
 import { importAudio, TRACK_COLORS, type FailedImport } from './importAudio'
 import { measureDelay } from './calibrate'
 import { rebuildPeaks } from './peaks'
@@ -41,6 +44,8 @@ export interface StudioState {
   isPlaying: boolean
   metronomeOn: boolean
   isImporting: boolean
+  /** How far an export has got, from 0 to 1. Null when there is none. */
+  exporting: { fraction: number } | null
   /** Whether the browser has promised not to clear saved audio. Null until it has been asked. */
   storageProtected: boolean | null
   recording: RecordingState
@@ -58,6 +63,8 @@ export interface StudioState {
   /** Goes up each time undo or redo is used, which abandons a drag in progress. */
   stepCount: number
 }
+
+export type ExportResult = { ok: true; peakDb: number } | { ok: false; message: string }
 
 export type Studio = ReturnType<typeof createStudio>
 
@@ -89,20 +96,16 @@ export function createStudio() {
   const waitingFiles: File[] = []
   let dropoutReported = false
   const mixer = new Mixer(ctx, ctx.destination)
-  const transport = new Transport(
-    ctx,
-    mixer,
-    async (id, from, frames) => {
-      const channels = channelCounts.get(id)
-      // Audio that could not be loaded has been reported already, so it just stays silent.
-      return channels ? store.read(id, channels, from, frames) : []
-    },
-    () => {
-      if (dropoutReported) return
-      dropoutReported = true
-      addErrors(["Playback skipped, because the saved audio couldn't be read quickly enough."])
-    },
-  )
+  const readAudio: ReadAudio = async (id, from, frames) => {
+    const channels = channelCounts.get(id)
+    // Audio that could not be loaded has been reported already, so it just stays silent.
+    return channels ? store.read(id, channels, from, frames) : []
+  }
+  const transport = new Transport(ctx, mixer, readAudio, () => {
+    if (dropoutReported) return
+    dropoutReported = true
+    addErrors(["Playback skipped, because the saved audio couldn't be read quickly enough."])
+  })
   const listeners = new Set<() => void>()
 
   let state: StudioState = {
@@ -120,6 +123,7 @@ export function createStudio() {
     isPlaying: false,
     metronomeOn: false,
     isImporting: false,
+    exporting: null,
     storageProtected: null,
     recording: 'off',
     armedTrackId: null,
@@ -141,7 +145,7 @@ export function createStudio() {
     const canStep = state.recording === 'off' && !state.isCalibrating
     state.canUndo = canStep && history.past.length > 0
     state.canRedo = canStep && history.future.length > 0
-    if (state.saveStatus === 'saved' && !state.isImporting && state.recording === 'off') {
+    if (state.saveStatus === 'saved' && !state.isImporting && !state.exporting && state.recording === 'off') {
       window.removeEventListener('beforeunload', warnBeforeLeaving)
     } else {
       window.addEventListener('beforeunload', warnBeforeLeaving)
@@ -394,7 +398,7 @@ export function createStudio() {
   })
 
   async function toggleRecord(): Promise<void> {
-    if (state.phase !== 'ready' || state.isImporting || state.isCalibrating) return
+    if (state.phase !== 'ready' || state.isImporting || state.isCalibrating || state.exporting) return
     if (state.recording === 'off') {
       dropoutReported = false
       isMixTooLoud = false
@@ -413,7 +417,7 @@ export function createStudio() {
   }
 
   async function calibrate(): Promise<{ ok: true; delaySec: number } | { ok: false }> {
-    if (state.phase !== 'ready' || isTakeRunning()) return { ok: false }
+    if (state.phase !== 'ready' || isTakeRunning() || state.exporting) return { ok: false }
     transport.stop()
     update({ isCalibrating: true, isPlaying: false })
     try {
@@ -430,7 +434,7 @@ export function createStudio() {
   }
 
   async function importFiles(files: File[]): Promise<void> {
-    if (files.length === 0 || state.phase !== 'ready' || isTakeRunning()) return
+    if (files.length === 0 || state.phase !== 'ready' || isTakeRunning() || state.exporting) return
     waitingFiles.push(...files)
     if (state.isImporting) return
     update({ isImporting: true })
@@ -454,8 +458,48 @@ export function createStudio() {
     }
   }
 
+  let exportControl: AbortController | null = null
+
+  function cancelExport(): void {
+    exportControl?.abort()
+    exportControl = null
+    if (state.exporting) update({ exporting: null })
+  }
+
+  /** Renders the project as it is now and downloads it. Null when cancelled, or when it can't start. */
+  async function startExport(): Promise<ExportResult | null> {
+    if (state.phase !== 'ready' || state.exporting || state.isImporting || isTakeRunning()) return null
+    transport.stop()
+    const control = new AbortController()
+    const { signal } = control
+    exportControl = control
+    const { project } = state
+    update({ isPlaying: false, exporting: { fraction: 0 } })
+    try {
+      const { file, peakDb } = await exportWav(project, readAudio, {
+        signal,
+        onProgress: (fraction) => {
+          if (!signal.aborted) update({ exporting: { fraction } })
+        },
+      })
+      if (signal.aborted) return null
+      download(file, exportFileName(project.name))
+      return { ok: true, peakDb }
+    } catch (error) {
+      if (signal.aborted) return null
+      const isKnown = error instanceof ExportError
+      return { ok: false, message: isKnown ? error.message : "Couldn't export. The browser may be short of memory." }
+    } finally {
+      // A cancelled export must not end one started after it.
+      if (exportControl === control) {
+        exportControl = null
+        update({ exporting: null })
+      }
+    }
+  }
+
   async function togglePlay(): Promise<void> {
-    if (state.isCalibrating) return
+    if (state.isCalibrating || state.exporting) return
     if (state.recording !== 'off') return recorder.toggle()
     if (transport.isPlaying) {
       transport.stop()
@@ -533,6 +577,13 @@ export function createStudio() {
       update({ snap })
     },
     importFiles,
+    startExport,
+    cancelExport,
+    /** Names of the audio in use that could not be loaded. */
+    missingAudio: () =>
+      [...usedAssetIds(state.project)]
+        .filter((id) => !channelCounts.has(id))
+        .map((id) => state.project.assets[id]?.name ?? 'An audio file'),
     togglePlay,
     toggleRecord,
     armTrack(armedTrackId: Id | null) {

@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import type { TrackMixChange } from '../../src/model/mix'
 import type { Project } from '../../src/model/project'
-import { BLANK, fakeMicrophone } from './helpers'
+import { BLANK, button, clipOptions, fakeMicrophone, importFiles, tone } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
 
@@ -93,7 +94,7 @@ const run = (page: Page, song: Song) =>
       const isPeak = Math.abs(samples[i]!) > 12_000 && Math.abs(samples[i]!) >= Math.abs(samples[i - 2] ?? 0) && Math.abs(samples[i]!) > Math.abs(samples[i + 2] ?? 0)
       if (isPeak) clicks.push(i / 2)
     }
-    const result = { rate: header.getUint32(24, true), sec: samples.length / 2 / 44_100, clicks, peakDb, progress, mostRead, type: file.type, differenceDb: 0, playedPeak: 0 }
+    const result = { rate: header.getUint32(24, true), sec: samples.length / 2 / 44_100, clicks, peakDb, progress, mostRead, type: file.type, differenceDb: 0, playedPeak: 0, skipped: false }
     if (!song.compare) return result
 
     const ctx = new AudioContext({ sampleRate: 48_000 })
@@ -104,7 +105,7 @@ const run = (page: Page, song: Song) =>
     const blocks: { at: number; sides: Float32Array[] }[] = []
     tape.port.onmessage = ({ data }) => blocks.push(data)
     tape.connect(ctx.destination)
-    const transport = new Transport(ctx, new Mixer(ctx, tape), read, () => {})
+    const transport = new Transport(ctx, new Mixer(ctx, tape), read, () => (result.skipped = true))
     transport.setProject(project)
     // A compressor needs a moment after the page opens.
     await new Promise((resolve) => setTimeout(resolve, 600))
@@ -151,12 +152,15 @@ test('the file matches playback, with every effect on', async ({ page }) => {
     echo: { on: true, beats: 0.25, feedback: 0.4, level: 0.4 },
     reverb: 0.5,
   }
-  const result = await run(page, {
+  const song: Song = {
     sound: 'tones',
     clips: [[{ beat: 0, sec: 2.3 }], [{ beat: 1, sec: 1.5 }]],
     mixes: [mix, { pan: -0.6, reverb: 0.2 }],
     compare: true,
-  })
+  }
+  let result = await run(page, song)
+  // A busy computer can make playback skip, which it reports. There is nothing to compare then.
+  for (let tries = 0; tries < 2 && 'skipped' in result && result.skipped; tries++) result = await run(page, song)
   if ('failed' in result) throw new Error(result.failed)
   expect(result.playedPeak).toBeGreaterThan(0.1)
   expect(result.differenceDb).toBeLessThan(-60)
@@ -178,6 +182,17 @@ for (const how of ['throws', 'ends'] as const) {
   })
 }
 
+test('a muted track is not read, so it cannot stop an export', async ({ page }) => {
+  const song: Song = { sound: 'tones', clips: [[{ beat: 0, sec: 1 }]], mixes: [{ muted: true }], broken: { how: 'throws', afterFrames: 0 } }
+  expect(await run(page, song)).toMatchObject({ clicks: [], sec: 1 })
+})
+
+test('many tracks add up in the file', async ({ page }) => {
+  // One click each, on its own beat.
+  const clips = Array.from({ length: 7 }, (_, beat) => [{ beat, sec: 0.4 }])
+  expect(await run(page, { sound: 'click', clips })).toMatchObject({ clicks: clips.map((_, beat) => beat * 22_050) })
+})
+
 test('audio already known to be missing stays silent, as in playback', async ({ page }) => {
   const result = await run(page, { sound: 'click', clips: [[{ beat: 0, sec: 1 }]], broken: { how: 'silent', afterFrames: 0 } })
   expect(result).toMatchObject({ clicks: [], sec: 1 })
@@ -195,4 +210,139 @@ test('a browser that cannot pause a render still exports, up to a limit', async 
   expect(short).toMatchObject({ clicks: [0, 20 * 44_100] })
   const long = await run(page, { sound: 'click', clips: [[{ beat: 0, sec: 1900 }]], noSuspend: true })
   expect(long).toMatchObject({ failed: expect.stringContaining('Chrome or Edge') })
+})
+
+/** Opens the app with ten-second tones, and answers with the Export button. */
+async function openWith(page: Page, ...names: string[]) {
+  await page.goto('/')
+  await expect(button(page, 'Play')).toBeVisible()
+  await importFiles(page, names.map((name) => tone(name, 10)))
+  await expect(clipOptions(page)).toHaveCount(names.length)
+  await expect(button(page, 'Export')).toBeEnabled()
+}
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Export' })
+const start = (page: Page) => dialog(page).getByRole('button', { name: 'Export WAV' })
+
+/** Makes every pause of an export take a while, so there is time to look at it. */
+const slowExport = (page: Page) =>
+  page.addInitScript(() => {
+    const resume = OfflineAudioContext.prototype.resume
+    OfflineAudioContext.prototype.resume = async function () {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      return resume.call(this)
+    }
+  })
+
+test('export downloads a WAV named after the project', async ({ page }) => {
+  await openWith(page, 'a.wav')
+  await page.getByLabel('Project name').fill('My: song/2?')
+  await button(page, 'Play').click()
+  await button(page, 'Export').click()
+  await expect(dialog(page).getByText('My song2.wav')).toBeVisible()
+  await expect(dialog(page).getByText('0:10')).toBeVisible()
+  const download = page.waitForEvent('download')
+  await start(page).click()
+  expect((await download).suggestedFilename()).toBe('My song2.wav')
+  const file = readFileSync(await (await download).path())
+  expect([file.toString('latin1', 0, 4), file.readUInt16LE(22), file.readUInt32LE(24)]).toEqual(['RIFF', 2, 44_100])
+  expect((file.length - 44) / 4 / 44_100).toBeCloseTo(10, 3)
+  let peak = 0
+  for (let at = 44; at < file.length; at += 2) peak = Math.max(peak, Math.abs(file.readInt16LE(at)))
+  expect(peak / 32_768).toBeCloseTo(0.244, 2)
+  await expect(dialog(page).getByRole('status')).toHaveText(/^Exported\. The loudest part is at −12\.[23] dB\.$/)
+  await dialog(page).getByRole('button', { name: 'Close' }).click()
+  await expect(dialog(page)).toBeHidden()
+  await expect(button(page, 'Play')).toBeVisible()
+})
+
+test('a mix that is too loud says by how much', async ({ page }) => {
+  await openWith(page, 'a.wav', 'b.wav')
+  await button(page, 'Mixer').click()
+  for (const name of ['a volume', 'b volume', 'Master volume']) {
+    await page.getByRole('region', { name: 'Mixer' }).getByRole('slider', { name }).fill('6')
+  }
+  await button(page, 'Export').click()
+  await start(page).click()
+  await expect(dialog(page).getByRole('status')).toHaveText(
+    'Exported. The mix is 5.8 dB too loud, so the loudest parts will distort. Turn Master down and export again.',
+  )
+})
+
+test('cancel closes the export and nothing is downloaded', async ({ page }) => {
+  await slowExport(page)
+  await openWith(page, 'a.wav')
+  let downloads = 0
+  page.on('download', () => downloads++)
+  for (const cancel of [() => dialog(page).getByRole('button', { name: 'Cancel' }).click(), () => page.keyboard.press('Escape')]) {
+    await button(page, 'Export').click()
+    await start(page).click()
+    await expect(dialog(page).getByRole('progressbar')).toBeVisible()
+    await cancel()
+    await expect(dialog(page)).toBeHidden()
+  }
+  await page.waitForTimeout(1500)
+  expect(downloads).toBe(0)
+  await button(page, 'Play').click()
+  await expect(button(page, 'Stop')).toBeVisible()
+})
+
+test('nothing plays, records or is deleted from the keyboard while exporting', async ({ page }) => {
+  await slowExport(page)
+  await openWith(page, 'a.wav')
+  await clipOptions(page).click()
+  await button(page, 'Export').click()
+  await start(page).click()
+  await expect(dialog(page).getByRole('progressbar')).toBeVisible()
+  for (const key of ['Space', 'r', 'Delete', 'Control+z']) {
+    await dialog(page).getByRole('heading').click()
+    await page.keyboard.press(key)
+  }
+  await expect(button(page, 'Stop')).toHaveCount(0)
+  await expect(clipOptions(page)).toHaveCount(1)
+  await expect(dialog(page).getByRole('status')).toContainText('Exported.', { timeout: 10_000 })
+})
+
+test('an unreadable recording is reported, and nothing is downloaded', async ({ page }) => {
+  await openWith(page, 'a.wav')
+  let downloads = 0
+  page.on('download', () => downloads++)
+  await page.evaluate(async () => {
+    const pcm = await (await navigator.storage.getDirectory()).getDirectoryHandle('pcm')
+    for await (const name of pcm.keys()) await pcm.removeEntry(name)
+  })
+  await button(page, 'Export').click()
+  await start(page).click()
+  await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't read a.wav, so nothing was exported.")
+  expect(downloads).toBe(0)
+  await dialog(page).getByRole('button', { name: 'Close' }).click()
+  await expect(dialog(page)).toBeHidden()
+})
+
+test('audio that was missing when the project opened is named', async ({ page }) => {
+  await openWith(page, 'a.wav', 'b.wav')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.evaluate(async (path) => {
+    const { getStudio } = (await import(/* @vite-ignore */ path)) as typeof import('../../src/app/useStudio')
+    const id = getStudio().getState().project.tracks[1]!.clips[0]!.assetId
+    const root = await navigator.storage.getDirectory()
+    for (const folder of ['pcm', 'peaks']) await (await root.getDirectoryHandle(folder)).removeEntry(id)
+  }, '/src/app/useStudio.ts')
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('b.wav')
+  await button(page, 'Export').click()
+  await expect(dialog(page).getByText("b.wav couldn't be loaded, so it will be silent in the file.")).toBeVisible()
+  await start(page).click()
+  await expect(dialog(page).getByRole('status')).toContainText('Exported.')
+})
+
+test('nothing to export, or a take in progress, disables Export', async ({ page }) => {
+  await page.goto('/')
+  await expect(button(page, 'Play')).toBeVisible()
+  await expect(button(page, 'Export')).toBeDisabled()
+  await openWith(page, 'a.wav')
+  await button(page, 'Record').click()
+  await expect(button(page, 'Export')).toBeDisabled()
+  await expect(page.getByRole('status', { name: 'Recording status' })).toHaveText('Recording')
+  await button(page, 'Record').click()
+  await expect(button(page, 'Export')).toBeEnabled()
 })

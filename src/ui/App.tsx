@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStudio } from '../app/useStudio'
 import { EditBar } from './EditBar'
 import { EffectsPanel } from './EffectsPanel'
+import { ExportDialog } from './ExportDialog'
 import { InputPanel } from './InputPanel'
 import { InputStrip } from './InputStrip'
 import { MixerPanel } from './MixerPanel'
@@ -19,6 +20,7 @@ export function App() {
   const picker = useRef<HTMLInputElement>(null)
   const ready = state.phase === 'ready'
   const [wantsPanel, setWantsPanel] = useState(false)
+  const [isExportOpen, setExportOpen] = useState(false)
   // Recording needs the microphone, so it closes the panel.
   const isPanelOpen = wantsPanel && state.recording === 'off'
   if (wantsPanel && state.recording !== 'off') setWantsPanel(false)
@@ -30,7 +32,8 @@ export function App() {
   }, [studio])
 
   useEffect(() => {
-    if (!ready) return
+    // The export window keeps the keyboard to itself.
+    if (!ready || isExportOpen) return
     // A button reached with the keyboard keeps Space for itself; one just clicked with the mouse does not.
     let usingPointer = false
     const onPointer = () => {
@@ -67,7 +70,7 @@ export function App() {
       window.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [ready, removeSelected, studio])
+  }, [isExportOpen, ready, removeSelected, studio])
 
   if (state.phase === 'loading') return <Notice title="Opening your project…" />
   if (state.phase === 'locked') {
@@ -90,7 +93,7 @@ export function App() {
         void studio.importFiles([...event.dataTransfer.files])
       }}
     >
-      <TransportBar studio={studio} state={state} />
+      <TransportBar studio={studio} state={state} onExport={() => setExportOpen(true)} />
       <InputStrip
         studio={studio}
         state={state}
@@ -128,6 +131,7 @@ export function App() {
       </div>
       {state.drawer === 'mixer' && <MixerPanel studio={studio} state={state} />}
       {state.drawer === 'effects' && <EffectsPanel studio={studio} state={state} />}
+      {isExportOpen && <ExportDialog studio={studio} state={state} onClose={() => setExportOpen(false)} />}
       <input
         ref={picker}
         type="file"
