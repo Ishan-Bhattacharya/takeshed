@@ -149,3 +149,125 @@ test('calibrating measures an added delay, and remembers it for that microphone'
   ])
   expect(await storedFiles(other)).toEqual({})
 })
+
+const record = (page: Page) => page.getByRole('button', { name: 'Record', exact: true })
+const status = (page: Page) => page.getByRole('status', { name: 'Recording status' })
+const takes = (page: Page) =>
+  page.evaluate(
+    async (path) =>
+      ((await import(/* @vite-ignore */ path)) as StudioModule)
+        .getStudio()
+        .getState()
+        .project.tracks.map((track) => ({ name: track.name, seconds: track.clips.map((clip) => clip.durationSec) })),
+    STUDIO,
+  )
+
+test('record, stop, play, reload', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText(/headphones/i)).toBeVisible()
+  await record(page).click()
+  await expect(status(page)).toHaveText(/^[1-4]$/)
+  await expect(status(page)).toHaveText(/^Recording/)
+  await page.waitForTimeout(1000)
+  await button(page, 'Stop').click()
+  await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByText(/headphones/i)).toHaveCount(0)
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await button(page, 'Back to start').click()
+  await button(page, 'Play').click()
+  await expect(page.getByRole('timer', { name: 'Position' })).not.toHaveText(/^1\.1\b/)
+  await page.reload()
+  await expect(button(page, 'Remove Recording 1')).toBeVisible()
+  const [take] = await takes(page)
+  expect(take!.seconds).toHaveLength(1)
+  expect(take!.seconds[0]).toBeGreaterThan(0.8)
+})
+
+test('arming one track disarms the other, and takes go to the armed one', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Add track').click()
+  await button(page, 'Add track').click()
+  await button(page, 'Arm Track 1').click()
+  await button(page, 'Arm Track 2').click()
+  await expect(button(page, 'Arm Track 1')).toHaveAttribute('aria-pressed', 'false')
+  await expect(button(page, 'Arm Track 2')).toHaveAttribute('aria-pressed', 'true')
+  await recordFor(page, 500)
+  expect((await takes(page)).map((track) => [track.name, track.seconds.length])).toEqual([
+    ['Track 1', 0],
+    ['Track 2', 1],
+  ])
+})
+
+test('R starts and stops recording, except while typing', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Project name').press('r')
+  await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
+  await page.getByLabel('Project name').blur()
+  await page.keyboard.press('r')
+  await expect(status(page)).toHaveText(/^Recording/)
+  await page.keyboard.press('r')
+  await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(button(page, 'Remove Recording 1')).toBeVisible()
+})
+
+test('controls that would disturb a take are disabled, and leaving warns', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Add track').click()
+  await record(page).click()
+  await expect(status(page)).toHaveText(/^Recording/)
+  for (const name of ['Back to start', 'Import audio', 'Add track', 'Arm Track 1', 'Remove Track 1', 'Input settings']) {
+    await expect(button(page, name)).toBeDisabled()
+  }
+  await expect(page.getByLabel('Tempo')).toBeDisabled()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  const dialog = page.waitForEvent('dialog')
+  void page.close({ runBeforeUnload: true })
+  expect((await dialog).type()).toBe('beforeunload')
+  await (await dialog).dismiss()
+})
+
+test('input settings check the level and the timing, and let the microphone go', async ({ page }) => {
+  await loopBack(page, 0.05)
+  await page.goto('/')
+  await button(page, 'Input settings').click()
+  await expect(page.getByLabel('Microphone')).toBeVisible()
+  await button(page, 'Check timing').click()
+  await expect(page.getByText(/Measured 50 ms/)).toBeVisible({ timeout: 10_000 })
+  const delay = page.getByLabel('Delay in milliseconds')
+  await expect(delay).toHaveValue('50')
+  await delay.fill('62')
+  await delay.press('Enter')
+  await page.reload()
+  await button(page, 'Input settings').click()
+  await expect(delay).toHaveValue('62')
+  await button(page, 'Use browser estimate').click()
+  await expect(delay).toHaveValue('')
+})
+
+test('the level meter moves only while the microphone is open', async ({ page }) => {
+  await page.goto('/')
+  const level = page.getByRole('meter', { name: 'Input level' })
+  const value = async () => Number(await level.getAttribute('aria-valuenow'))
+  await button(page, 'Input settings').click()
+  await expect.poll(value).toBeGreaterThan(5)
+  await button(page, 'Input settings').click()
+  await expect.poll(value).toBe(0)
+})
+
+test('the level meter is empty once a take ends', async ({ page }) => {
+  // A steady tone, so that the last level heard is never silence.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext()
+      const tone = ctx.createOscillator()
+      const out = ctx.createMediaStreamDestination()
+      tone.connect(out)
+      tone.start()
+      return out.stream
+    }
+  })
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  await recordFor(page, 500)
+  await expect(page.getByRole('meter', { name: 'Input level' })).toHaveAttribute('aria-valuenow', '0', { timeout: 3000 })
+})

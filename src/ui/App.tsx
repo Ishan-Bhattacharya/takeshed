@@ -1,17 +1,23 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStudio } from '../app/useStudio'
+import { InputPanel } from './InputPanel'
+import { InputStrip } from './InputStrip'
 import { Timeline } from './Timeline'
 import { TrackHeads } from './TrackHeads'
 import { TransportBar } from './TransportBar'
 
 const isTyping = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
 export function App() {
   const { studio, state } = useStudio()
   const board = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const ready = state.phase === 'ready'
+  const [wantsPanel, setWantsPanel] = useState(false)
+  // Recording needs the microphone, so it closes the panel.
+  const isPanelOpen = wantsPanel && state.recording === 'off'
+  if (wantsPanel && state.recording !== 'off') setWantsPanel(false)
 
   useEffect(() => {
     if (!ready) return
@@ -22,7 +28,12 @@ export function App() {
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.code === 'Tab') usingPointer = false
-      if (event.code !== 'Space' || event.repeat || isTyping(event.target)) return
+      if (event.repeat || isTyping(event.target)) return
+      if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault()
+        return void studio.toggleRecord()
+      }
+      if (event.code !== 'Space') return
       if (event.target instanceof HTMLButtonElement && !usingPointer) return
       event.preventDefault()
       void studio.togglePlay()
@@ -57,6 +68,13 @@ export function App() {
       }}
     >
       <TransportBar studio={studio} state={state} onImport={pickFiles} />
+      <InputStrip
+        studio={studio}
+        state={state}
+        isPanelOpen={isPanelOpen}
+        onTogglePanel={() => setWantsPanel(!isPanelOpen)}
+      />
+      {isPanelOpen && <InputPanel studio={studio} state={state} />}
       {state.errors.length > 0 && (
         <div className="errors" role="alert">
           <ul>
@@ -70,12 +88,14 @@ export function App() {
         </div>
       )}
       <div className="board" ref={board}>
-        <TrackHeads studio={studio} project={state.project} />
+        <TrackHeads studio={studio} state={state} />
         <Timeline studio={studio} state={state} board={board} />
         {state.project.tracks.length === 0 && (
           <div className="empty">
             <h2>Nothing on tape yet</h2>
-            <p>Drop WAV or MP3 files here, or choose them from your computer. Each file gets its own track.</p>
+            <p>
+              Press Record to use your microphone, or drop WAV or MP3 files here. Each file gets its own track.
+            </p>
             <button type="button" className="primary" onClick={pickFiles}>
               Import audio files
             </button>

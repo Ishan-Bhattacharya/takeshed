@@ -8,6 +8,7 @@
   --line-strong: #cfc3ab;
   --wave: rgb(255 252 245 / 0.82);
   --warn: #9c2f1c;
+  --record: #c2281d;
   color: var(--ink);
   background: var(--paper);
   font: 15px/1.4 'Avenir Next', 'Segoe UI', Ubuntu, Cantarell, system-ui, sans-serif;
@@ -26,6 +27,10 @@ input {
 }
 button {
   cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 :focus-visible {
   outline: 2px solid var(--ink);
@@ -88,6 +93,7 @@ button {
   background: var(--card);
 }
 .icon svg,
+.arm svg,
 .remove svg {
   width: 20px;
   height: 20px;
@@ -149,6 +155,140 @@ button {
   font-weight: 700;
 }
 
+.record {
+  color: var(--record);
+}
+.record[aria-pressed='true'] {
+  border-color: var(--record);
+  background: var(--record);
+  color: var(--card);
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding: 6px 16px;
+  background: var(--ruler);
+  border-bottom: 1px solid var(--line-strong);
+}
+.strip.counting,
+.strip.recording {
+  background: #f3cfc6;
+}
+.strip p,
+.input-panel p {
+  margin: 0;
+  color: var(--muted);
+}
+.plain,
+.add-track {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.plain[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+.take-status {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.take-status:empty {
+  display: none;
+}
+.meter {
+  --level: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.meter-track {
+  width: 140px;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--card);
+}
+.meter-fill {
+  display: block;
+  height: 100%;
+  background: #2f7f79;
+  transform: scaleX(var(--level));
+  transform-origin: left;
+}
+.too-loud {
+  visibility: hidden;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 700;
+}
+.clipped .too-loud {
+  visibility: visible;
+}
+.clipped .meter-fill {
+  background: var(--record);
+}
+
+.input-panel {
+  display: grid;
+  grid-template-columns: minmax(200px, 300px) minmax(0, 60ch);
+  gap: 12px 32px;
+  padding: 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line-strong);
+}
+.field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.field > label {
+  font-weight: 600;
+}
+.input-panel select,
+.delay input {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--card);
+}
+.input-panel select {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+.timing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.delay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.delay input {
+  width: 76px;
+}
+.input-panel p[role='status'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.storage-note {
+  grid-column: 1 / -1;
+}
+
 .errors {
   display: flex;
   align-items: center;
@@ -191,11 +331,16 @@ button {
   z-index: 1;
   display: flex;
   align-items: center;
-  padding: 0 14px;
+  justify-content: space-between;
+  padding: 0 8px 0 14px;
   background: var(--ruler);
   border-bottom: 1px solid var(--line-strong);
   color: var(--muted);
   font-size: 13px;
+}
+.add-track {
+  height: 26px;
+  padding: 0 8px;
 }
 .heads ul {
   margin: 0;
@@ -205,7 +350,7 @@ button {
 .heads li {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   padding-right: 8px;
   border-bottom: 1px solid var(--line);
 }
@@ -216,11 +361,13 @@ button {
 }
 .track-name {
   flex: 1;
+  margin-left: 6px;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.arm,
 .remove {
   display: grid;
   place-items: center;
@@ -233,9 +380,15 @@ button {
   background: transparent;
   color: var(--muted);
 }
-.remove:hover {
+.arm:not(:disabled):hover,
+.remove:not(:disabled):hover {
   background: var(--ruler);
   color: var(--ink);
+}
+.arm[aria-pressed='true'],
+.arm[aria-pressed='true']:not(:disabled):hover {
+  background: var(--record);
+  color: var(--card);
 }
 
 .lanes {

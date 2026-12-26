@@ -45,6 +45,11 @@ export class Transport {
     return this.startedAt
   }
 
+  /** Time left before the position starts moving. */
+  get countInSec(): number {
+    return this.playing && Number.isFinite(this.startedAt) ? Math.max(0, this.startedAt - this.ctx.currentTime) : 0
+  }
+
   /** Keeps the current beat when the tempo changes, playing or not. */
   setProject(project: Project): void {
     const previous = this.project

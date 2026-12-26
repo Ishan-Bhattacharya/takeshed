@@ -298,7 +298,10 @@ export function createStudio() {
       return state.saveStatus === 'saved'
     },
     onState(recording) {
-      if (recording === 'off') void askToProtectStorage()
+      if (recording === 'off') {
+        meter.peak = 0
+        void askToProtectStorage()
+      }
       const isPlaying = transport.isPlaying && recording !== 'off'
       update({ recording, isPlaying, revealCount: state.revealCount + (recording === 'counting' ? 1 : 0) })
     },

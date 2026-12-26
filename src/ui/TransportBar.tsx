@@ -13,7 +13,8 @@ interface Props {
 }
 
 export function TransportBar({ studio, state, onImport }: Props) {
-  const { project, isPlaying, metronomeOn, saveStatus, isImporting } = state
+  const { project, isPlaying, metronomeOn, saveStatus, isImporting, recording } = state
+  const isBusy = recording !== 'off' || state.isCalibrating
   return (
     <header className="bar">
       <div className="identity">
@@ -28,7 +29,7 @@ export function TransportBar({ studio, state, onImport }: Props) {
       </div>
 
       <div className="controls">
-        <button type="button" className="icon" aria-label="Back to start" onClick={() => studio.seek(0)}>
+        <button type="button" className="icon" aria-label="Back to start" disabled={isBusy} onClick={() => studio.seek(0)}>
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M4 4h2.5v12H4zM16 4v12L7.5 10z" />
           </svg>
@@ -37,14 +38,28 @@ export function TransportBar({ studio, state, onImport }: Props) {
           type="button"
           className="icon play"
           aria-label={isPlaying ? 'Stop' : 'Play'}
+          disabled={state.isCalibrating || recording === 'starting' || recording === 'finishing'}
           onClick={() => void studio.togglePlay()}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d={isPlaying ? 'M5 5h10v10H5z' : 'M6 3.5v13L16.5 10z'} />
           </svg>
         </button>
+        <button
+          type="button"
+          className="icon record"
+          aria-label="Record"
+          aria-pressed={recording !== 'off'}
+          title="Record (R)"
+          disabled={isImporting || state.isCalibrating || recording === 'finishing'}
+          onClick={() => void studio.toggleRecord()}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.5" />
+          </svg>
+        </button>
         <Position studio={studio} state={state} />
-        <Tempo bpm={project.bpm} onChange={(bpm) => studio.dispatch({ type: 'setTempo', bpm })} />
+        <Tempo bpm={project.bpm} disabled={isBusy} onChange={(bpm) => studio.dispatch({ type: 'setTempo', bpm })} />
         <button
           type="button"
           className="toggle"
@@ -59,7 +74,7 @@ export function TransportBar({ studio, state, onImport }: Props) {
         <span className={`save ${saveStatus}`} role="status">
           {SAVE_TEXT[saveStatus]}
         </span>
-        <button type="button" className="primary" onClick={onImport} disabled={isImporting}>
+        <button type="button" className="primary" onClick={onImport} disabled={isImporting || isBusy}>
           {isImporting ? 'Importing…' : 'Import audio'}
         </button>
       </div>
@@ -85,7 +100,7 @@ function Position({ studio, state }: Pick<Props, 'studio' | 'state'>) {
   return <span ref={ref} className="position" role="timer" aria-label="Position" />
 }
 
-function Tempo({ bpm, onChange }: { bpm: number; onChange(bpm: number): void }) {
+function Tempo({ bpm, disabled, onChange }: { bpm: number; disabled: boolean; onChange(bpm: number): void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = () => {
     if (draft !== null && draft.trim() !== '') onChange(Number(draft))
@@ -98,6 +113,7 @@ function Tempo({ bpm, onChange }: { bpm: number; onChange(bpm: number): void }) 
         aria-label="Tempo"
         min={MIN_BPM}
         max={MAX_BPM}
+        disabled={disabled}
         value={draft ?? String(bpm)}
         onChange={(event) => {
           const text = event.target.value

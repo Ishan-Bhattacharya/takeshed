@@ -17,6 +17,28 @@ interface Props {
   board: RefObject<HTMLDivElement | null>
 }
 
+function drawWave(
+  g: CanvasRenderingContext2D,
+  peaks: ArrayLike<number>,
+  offsetSec: number,
+  left: number,
+  clipWidth: number,
+  y: number,
+  h: number,
+  viewWidth: number,
+  pxPerSec: number,
+): void {
+  const from = Math.max(0, Math.ceil(left))
+  const to = Math.min(viewWidth, left + clipWidth)
+  for (let x = from; x < to; x++) {
+    const at = (offsetSec + (x - left) / pxPerSec) * PEAKS_PER_SEC
+    let peak = 0
+    for (let i = Math.floor(at); i <= at + PEAKS_PER_SEC / pxPerSec; i++) peak = Math.max(peak, peaks[i] ?? 0)
+    const bar = Math.max(1, Math.min(1, peak) * (h - 12))
+    g.fillRect(x, y + (h - bar) / 2, 1, bar)
+  }
+}
+
 export function Timeline({ studio, state, board }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState({ width: 0, height: 0 })
@@ -24,9 +46,12 @@ export function Timeline({ studio, state, board }: Props) {
   const following = useRef(true)
   const lastScrollLeft = useRef(0)
   const { project, isPlaying, revealCount } = state
+  const isRecording = state.recording !== 'off'
+  /** Room needed by a take that is still growing. */
+  const [takeBars, setTakeBars] = useState(0)
 
   const endBeats = secToBeats(projectEndSec(project), project.bpm)
-  const bars = Math.max(MIN_BARS, Math.ceil(endBeats / project.beatsPerBar) + 8)
+  const bars = Math.max(MIN_BARS, isRecording ? takeBars : 0, Math.ceil(endBeats / project.beatsPerBar) + 8)
   const contentWidth = bars * project.beatsPerBar * PX_PER_BEAT
   const contentHeight = RULER_HEIGHT + project.tracks.length * ROW_HEIGHT
 
@@ -83,17 +108,25 @@ export function Timeline({ studio, state, board }: Props) {
         const peaks = studio.peaks.get(clip.assetId)
         if (!peaks) continue
         g.fillStyle = color('--wave')
-        const from = Math.max(0, Math.ceil(left))
-        const to = Math.min(width, left + clipWidth)
-        for (let x = from; x < to; x++) {
-          const at = (clip.offsetSec + (x - left) / pxPerSec) * PEAKS_PER_SEC
-          let peak = 0
-          for (let i = Math.floor(at); i <= at + PEAKS_PER_SEC / pxPerSec; i++) peak = Math.max(peak, peaks[i] ?? 0)
-          const bar = Math.max(1, Math.min(1, peak) * (h - 12))
-          g.fillRect(x, y + (h - bar) / 2, 1, bar)
-        }
+        drawWave(g, peaks, clip.offsetSec, left, clipWidth, y, h, width, pxPerSec)
       }
     })
+
+    // The take in progress
+    const take = studio.liveTake()
+    const takeRow = take ? project.tracks.findIndex((track) => track.id === take.trackId) : -1
+    if (take && takeRow >= 0 && take.offsetSec !== null) {
+      const y = RULER_HEIGHT + takeRow * ROW_HEIGHT - scrollTop + CLIP_INSET
+      const h = ROW_HEIGHT - CLIP_INSET * 2 - 1
+      const left = take.startBeat * PX_PER_BEAT - scrollLeft
+      const takeWidth = Math.max(2, (take.peaks.length / PEAKS_PER_SEC - take.offsetSec) * pxPerSec)
+      g.fillStyle = color('--record')
+      g.beginPath()
+      g.roundRect(left, y, takeWidth, h, 4)
+      g.fill()
+      g.fillStyle = color('--wave')
+      drawWave(g, take.peaks, take.offsetSec, left, takeWidth, y, h, width, pxPerSec)
+    }
 
     // Ruler, drawn last so clips scroll under it
     g.fillStyle = color('--ruler')
@@ -169,12 +202,16 @@ export function Timeline({ studio, state, board }: Props) {
     const tick = () => {
       if (isPlayheadVisible()) following.current = true
       else if (following.current) revealPlayhead()
+      if (isRecording) {
+        const beats = secToBeats(studio.transport.positionSec, project.bpm)
+        setTakeBars(Math.ceil(beats / project.beatsPerBar) + 8)
+      }
       draw()
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [draw, isPlayheadVisible, isPlaying, revealPlayhead])
+  }, [draw, isPlayheadVisible, isPlaying, isRecording, project, revealPlayhead, studio])
 
   const seekToPointer = (event: MouseEvent<HTMLCanvasElement>) => {
     const x = event.clientX - event.currentTarget.getBoundingClientRect().left + board.current!.scrollLeft
