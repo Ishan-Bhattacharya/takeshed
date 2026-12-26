@@ -1,0 +1,52 @@
+import { expect, test } from 'vitest'
+import { planClicks, planClips, projectEndSec } from '../../src/engine/plan'
+import { createProject, type Project } from '../../src/model/project'
+
+// 120 BPM, so beat 4 is at 2 s and the clip ends at 5 s.
+const p: Project = {
+  ...createProject(),
+  assets: { a1: { id: 'a1', name: 'tone.wav', durationSec: 4, channels: 1 } },
+  tracks: [
+    {
+      id: 't1',
+      name: 'tone',
+      color: '#c8553d',
+      clips: [{ id: 'c1', assetId: 'a1', startBeat: 4, offsetSec: 0.5, durationSec: 3 }],
+    },
+  ],
+}
+
+test('clip ahead of the playhead is delayed', () => {
+  expect(planClips(p, 0)[0]).toMatchObject({ trackId: 't1', assetId: 'a1', delaySec: 2, offsetSec: 0.5, durationSec: 3 })
+})
+
+test('starting mid-clip skips into it', () => {
+  expect(planClips(p, 3)[0]).toMatchObject({ delaySec: 0, offsetSec: 1.5, durationSec: 2 })
+})
+
+test('finished clips are dropped', () => {
+  expect(planClips(p, 5)).toEqual([])
+})
+
+test('adjacent windows never repeat or miss a click', () => {
+  const clicks = [...planClicks(120, 4, 0, 1), ...planClicks(120, 4, 1, 2.5)]
+  expect(clicks.map((c) => c.timeSec)).toEqual([0, 0.5, 1, 1.5, 2])
+  expect(clicks.map((c) => c.accent)).toEqual([true, false, false, false, true])
+})
+
+test('many small windows at an awkward tempo produce each beat exactly once', () => {
+  const beats: number[] = []
+  let from = 0
+  for (let i = 0; i < 4000; i++) {
+    const to = from + 0.025
+    beats.push(...planClicks(133, 4, from, to).map((c) => Math.round((c.timeSec * 133) / 60)))
+    from = to
+  }
+  expect(beats).toEqual(beats.map((_, i) => i))
+  expect(beats).toHaveLength(222)
+})
+
+test('project end is the end of the last clip', () => {
+  expect(projectEndSec(p)).toBe(5)
+  expect(projectEndSec(createProject())).toBe(0)
+})
