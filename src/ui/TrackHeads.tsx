@@ -39,11 +39,7 @@ export function TrackHeads({ studio, state }: { studio: Studio; state: StudioSta
               className="remove"
               disabled={isBusy}
               aria-label={`Remove ${track.name}`}
-              onClick={() => {
-                if (window.confirm(`Remove "${track.name}"? This can't be undone yet.`)) {
-                  studio.dispatch({ type: 'removeTrack', trackId: track.id })
-                }
-              }}
+              onClick={() => studio.dispatch({ type: 'removeTrack', trackId: track.id })}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M5.5 4.1 10 8.6l4.5-4.5 1.4 1.4-4.5 4.5 4.5 4.5-1.4 1.4-4.5-4.5-4.5 4.5-1.4-1.4L8.6 10 4.1 5.5z" />

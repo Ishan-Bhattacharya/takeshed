@@ -79,15 +79,17 @@ test('clicking the timeline moves the playhead', async ({ page }) => {
   await expect(position(page)).toHaveText(/^3\.1/)
 })
 
-test('removing a track asks first', async ({ page }) => {
+test('removing a track needs no confirmation, because it can be undone', async ({ page }) => {
+  let dialogs = 0
+  page.on('dialog', (dialog) => {
+    dialogs++
+    void dialog.accept()
+  })
   await page.goto('/')
   await importFiles(page, [tone()])
-  page.once('dialog', (d) => void d.dismiss())
-  await button(page, 'Remove tone').click()
-  await expect(button(page, 'Remove tone')).toBeVisible()
-  page.once('dialog', (d) => void d.accept())
   await button(page, 'Remove tone').click()
   await expect(button(page, 'Remove tone')).toHaveCount(0)
+  expect(dialogs).toBe(0)
 })
 
 const boardScroll = (page: Page) => page.locator('.board').evaluate((e) => e.scrollLeft)
@@ -193,18 +195,17 @@ test('tracks appear one by one, and leaving mid-import warns', async ({ page }) 
   await (await dialog).accept()
 })
 
-test('removing a track frees its memory now and its storage on the next open', async ({ page }) => {
+test("a removed track's audio is kept for undo, and deleted on the next open", async ({ page }) => {
   await page.goto('/')
   await importFiles(page, [tone('keep.wav'), tone('drop.wav')])
   await expect(button(page, 'Remove drop')).toBeVisible()
-  page.once('dialog', (d) => void d.accept())
   await button(page, 'Remove drop').click()
   const inMemory = await page.evaluate(async () => {
     const path = '/src/app/useStudio.ts'
     const { getStudio } = (await import(/* @vite-ignore */ path)) as typeof import('../../src/app/useStudio')
     return getStudio().peaks.size
   })
-  expect(inMemory).toBe(1)
+  expect(inMemory).toBe(2)
   await page.waitForTimeout(600)
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await page.reload()

@@ -1,6 +1,7 @@
 import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
 import { Transport } from '../engine/transport'
 import { applyCommand, type Command } from '../model/commands'
+import { emptyHistory, record, redo, undo, type History, type Step } from '../model/history'
 import { createProject, usedAssetIds, type Id, type Project } from '../model/project'
 import { createOpfsAssetStore } from '../storage/assetStore'
 import { createAutosave, type SaveStatus } from '../storage/autosave'
@@ -21,6 +22,8 @@ export interface StudioState {
   /** Why the project could not be opened, when phase is 'blocked'. */
   blockedReason: string
   project: Project
+  canUndo: boolean
+  canRedo: boolean
   saveStatus: SaveStatus
   errors: string[]
   isPlaying: boolean
@@ -90,6 +93,8 @@ export function createStudio() {
     phase: 'loading',
     blockedReason: '',
     project: createProject(),
+    canUndo: false,
+    canRedo: false,
     saveStatus: 'saved',
     errors: [],
     isPlaying: false,
@@ -107,8 +112,14 @@ export function createStudio() {
   }
 
   const warnBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault()
+  let history: History = emptyHistory
+  /** The project from before the take in progress, so that the whole take is one step. */
+  let beforeTake: Project | null = null
   const update = (change: Partial<StudioState>) => {
     state = { ...state, ...change }
+    const canStep = state.recording === 'off' && !state.isCalibrating
+    state.canUndo = canStep && history.past.length > 0
+    state.canRedo = canStep && history.future.length > 0
     if (state.saveStatus === 'saved' && !state.isImporting && state.recording === 'off') {
       window.removeEventListener('beforeunload', warnBeforeLeaving)
     } else {
@@ -141,16 +152,6 @@ export function createStudio() {
   function addAudio(id: Id, channels: number, waveform: Float32Array): void {
     channelCounts.set(id, channels)
     peaks.set(id, waveform)
-  }
-
-  /** Forgets waveforms nothing shows. The stored audio stays until the next open. */
-  function releaseUnusedAudio(project: Project): void {
-    const used = usedAssetIds(project)
-    for (const id of channelCounts.keys()) {
-      if (used.has(id)) continue
-      channelCounts.delete(id)
-      peaks.delete(id)
-    }
   }
 
   /** Forgets audio left behind by removed tracks or interrupted imports. Safe because this tab holds the lock. */
@@ -229,11 +230,24 @@ export function createStudio() {
     update({ phase: 'ready', project, errors })
   }
 
-  function apply(command: Command): void {
-    const project = applyCommand(state.project, command)
-    if (project === state.project) return
+  function apply(command: Command, mergeKey?: string): void {
+    const before = state.project
+    const project = applyCommand(before, command)
+    if (project === before) return
+    if (!beforeTake) history = record(history, before, project, performance.now(), mergeKey)
+    show(project)
+  }
+
+  function step(move: (history: History, current: Project) => Step | null): void {
+    if (state.phase !== 'ready' || isTakeRunning()) return
+    const next = move(history, state.project)
+    if (!next) return
+    history = next.history
+    show(next.project)
+  }
+
+  function show(project: Project): void {
     transport.setProject(project)
-    releaseUnusedAudio(project)
     const isArmed = project.tracks.some((track) => track.id === state.armedTrackId)
     update({ project, armedTrackId: isArmed ? state.armedTrackId : null })
     autosave.queue(project)
@@ -242,9 +256,10 @@ export function createStudio() {
   /** Anything that would move a take while it is being made has to wait. */
   const isTakeRunning = () => state.recording !== 'off' || state.isCalibrating
 
-  function dispatch(command: Command): void {
+  /** Quick repeats with the same merge key are undone together. */
+  function dispatch(command: Command, mergeKey = command.type === 'setTempo' ? 'tempo' : undefined): void {
     if (isTakeRunning() && command.type !== 'renameProject') return
-    apply(command)
+    apply(command, mergeKey)
   }
 
   const meter = { peak: 0, clipped: false }
@@ -320,7 +335,10 @@ export function createStudio() {
       return isSaved
     },
     onState(recording) {
+      if (recording === 'starting') beforeTake = state.project
       if (recording === 'off') {
+        if (beforeTake) history = record(history, beforeTake, state.project, performance.now())
+        beforeTake = null
         meter.peak = 0
         void askToProtectStorage()
       }
@@ -417,6 +435,8 @@ export function createStudio() {
       return () => void listeners.delete(listener)
     },
     dispatch,
+    undo: () => step(undo),
+    redo: () => step(redo),
     importFiles,
     togglePlay,
     toggleRecord,

@@ -324,7 +324,6 @@ test('a take removed after a failed save does not come back', async ({ page }) =
   await recordFor(page, 500)
   await expect(page.getByText('Not saved', { exact: true })).toBeVisible()
   await page.evaluate(() => ((window as unknown as { failSaves: boolean }).failSaves = false))
-  page.once('dialog', (dialog) => void dialog.accept())
   await button(page, 'Remove Recording 1').click()
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await page.reload()
@@ -353,4 +352,42 @@ test('choosing a microphone while closing the settings does not leave it on', as
   }, STUDIO)
   expect(states.length).toBeGreaterThan(0)
   expect(new Set(states)).toEqual(new Set(['ended']))
+})
+
+const studioStep = (page: Page, name: 'undo' | 'redo') =>
+  page.evaluate(
+    async ([path, step]) => ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()[step](),
+    [STUDIO, name] as const,
+  )
+const undoState = (page: Page) =>
+  page.evaluate(async (path) => {
+    const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+    const { canUndo, project } = studio.getState()
+    const clips = project.tracks.flatMap((track) => track.clips)
+    return { canUndo, tracks: project.tracks.length, clips: clips.length, waves: clips.filter((c) => studio.peaks.has(c.assetId)).length }
+  }, STUDIO)
+
+test('a take and its new track are one undo step', async ({ page }) => {
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  await recordFor(page, 500)
+  await expect(button(page, 'Remove Recording 1')).toBeVisible()
+  await studioStep(page, 'undo')
+  expect(await undoState(page)).toEqual({ canUndo: false, tracks: 0, clips: 0, waves: 0 })
+  await studioStep(page, 'redo')
+  expect(await undoState(page)).toEqual({ canUndo: true, tracks: 1, clips: 1, waves: 1 })
+})
+
+test('undo does nothing during a take, and a cancelled take is not a step', async ({ page }) => {
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  await button(page, 'Add track').click()
+  await record(page).click()
+  await expect(status(page)).toHaveText(/^[1-4]$/)
+  await studioStep(page, 'undo')
+  expect(await undoState(page)).toMatchObject({ canUndo: false, tracks: 2 })
+  await record(page).click()
+  await expect(button(page, 'Remove Recording 1')).toHaveCount(0)
+  await studioStep(page, 'undo')
+  expect(await undoState(page)).toMatchObject({ canUndo: false, tracks: 0 })
 })

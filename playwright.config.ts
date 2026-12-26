@@ -13,5 +13,7 @@ export default defineConfig({
     command: `npm run dev -- --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
+    // A cache of its own, so the tests can run while the app is open.
+    env: { VITE_CACHE_DIR: 'node_modules/.vite-e2e' },
   },
 })
