@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Studio, StudioState } from '../app/studio'
+import type { SaveStatus } from '../storage/autosave'
+import { formatPosition } from './formatPosition'
+
+const SAVE_TEXT: Record<SaveStatus, string> = { saved: 'Saved', saving: 'Saving…', failed: 'Not saved' }
+
+interface Props {
+  studio: Studio
+  state: StudioState
+  onImport(): void
+}
+
+export function TransportBar({ studio, state, onImport }: Props) {
+  const { project, isPlaying, metronomeOn, saveStatus, isImporting } = state
+  return (
+    <header className="bar">
+      <div className="identity">
+        <span className="wordmark">Tapeyard</span>
+        <input
+          className="project-name"
+          aria-label="Project name"
+          placeholder="Untitled"
+          value={project.name}
+          onChange={(event) => studio.dispatch({ type: 'renameProject', name: event.target.value })}
+        />
+      </div>
+
+      <div className="controls">
+        <button type="button" className="icon" aria-label="Back to start" onClick={() => studio.seek(0)}>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 4h2.5v12H4zM16 4v12L7.5 10z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="icon play"
+          aria-label={isPlaying ? 'Stop' : 'Play'}
+          onClick={() => void studio.togglePlay()}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d={isPlaying ? 'M5 5h10v10H5z' : 'M6 3.5v13L16.5 10z'} />
+          </svg>
+        </button>
+        <Position studio={studio} state={state} />
+        <Tempo bpm={project.bpm} onChange={(bpm) => studio.dispatch({ type: 'setTempo', bpm })} />
+        <button
+          type="button"
+          className="toggle"
+          aria-pressed={metronomeOn}
+          onClick={() => studio.setMetronome(!metronomeOn)}
+        >
+          Metronome
+        </button>
+      </div>
+
+      <div className="actions">
+        <span className={`save ${saveStatus}`} role="status">
+          {SAVE_TEXT[saveStatus]}
+        </span>
+        <button type="button" className="primary" onClick={onImport} disabled={isImporting}>
+          {isImporting ? 'Importing…' : 'Import audio'}
+        </button>
+      </div>
+    </header>
+  )
+}
+
+function Position({ studio, state }: Pick<Props, 'studio' | 'state'>) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const { project, isPlaying } = state
+
+  // Written directly so the page doesn't re-render on every frame.
+  useEffect(() => {
+    let frame = 0
+    const show = () => {
+      ref.current!.textContent = formatPosition(studio.transport.positionSec, project.bpm, project.beatsPerBar)
+      if (isPlaying) frame = requestAnimationFrame(show)
+    }
+    show()
+    return () => cancelAnimationFrame(frame)
+  }, [studio, state, project, isPlaying])
+
+  return <span ref={ref} className="position" role="timer" aria-label="Position" />
+}
+
+function Tempo({ bpm, onChange }: { bpm: number; onChange(bpm: number): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft !== null && draft.trim() !== '') onChange(Number(draft))
+    setDraft(null)
+  }
+  return (
+    <label className="tempo">
+      <input
+        type="number"
+        aria-label="Tempo"
+        min={40}
+        max={240}
+        value={draft ?? String(bpm)}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit()
+          if (event.key === 'Escape') setDraft(null)
+        }}
+      />
+      BPM
+    </label>
+  )
+}
