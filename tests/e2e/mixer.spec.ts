@@ -285,3 +285,70 @@ test('a change glides only what changed, and the glide ends', async ({ page }) =
   // A glide that is never ended keeps the browser working on it for good.
   expect(endings).toBe(2)
 })
+
+test('several quick changes to an effect never silence the track', async ({ page }) => {
+  await page.goto(BLANK)
+  const quietest = await page.evaluate(async () => {
+    const paths = ['/src/engine/mixer.ts', '/src/model/commands.ts', '/src/model/project.ts']
+    const [{ Mixer }, { applyCommand }, { createProject, createTrack }] = (await Promise.all(
+      paths.map((path) => import(/* @vite-ignore */ path)),
+    )) as [
+      typeof import('../../src/engine/mixer'),
+      typeof import('../../src/model/commands'),
+      typeof import('../../src/model/project'),
+    ]
+    type Change = { mix?: import('../../src/model/mix').TrackMixChange; master?: Partial<import('../../src/model/mix').MasterMix> }
+    /** The lowest 10 ms peak while the changes happen, as a share of the level before them. */
+    const run = async (first: Change, changes: Change[], everySec: number, direct = true) => {
+      const rate = 48_000
+      const ctx = new OfflineAudioContext(2, 3 * rate, rate)
+      let project = { ...createProject(), tracks: [createTrack({ id: 't', name: '', color: '' })] }
+      const change = ({ mix = {}, master = {} }: Change) => {
+        project = applyCommand(project, { type: 'setTrackMix', trackId: 't', change: mix })
+        project = applyCommand(project, { type: 'setMaster', change: master })
+      }
+      change(first)
+      const mixer = new Mixer(ctx, ctx.destination)
+      mixer.setProject(project)
+      const tone = new OscillatorNode(ctx, { frequency: 1000 })
+      const quiet = new GainNode(ctx, { gain: 0.3 })
+      tone.connect(quiet).connect(mixer.input('t'))
+      tone.start()
+      changes.forEach((next, i) => {
+        void ctx.suspend(1.5 + i * everySec).then(() => {
+          change(next)
+          mixer.setProject(project)
+          return ctx.resume()
+        })
+      })
+      const out = await ctx.startRendering()
+      const sides = [out.getChannelData(0), out.getChannelData(1)]
+      // Without the direct sound, only what the effect adds is left.
+      const wet = (i: number) => Math.abs(sides[0]![i]! - (direct ? 0 : 0.3 * Math.sin((2 * Math.PI * 1000 * (i - 288)) / rate)))
+      const levels: number[] = []
+      for (let at = 1.4; at < 2.8; at += 0.01) {
+        let peak = 0
+        for (let i = Math.round(at * rate); i < Math.round((at + 0.01) * rate); i++) peak = Math.max(peak, wet(i))
+        levels.push(peak)
+      }
+      return Math.min(...levels.slice(10)) / Math.max(...levels.slice(0, 10))
+    }
+    const eq = (lowDb: number): Change => ({ mix: { eq: { lowDb } } })
+    const compressor = (on: boolean): Change => ({ mix: { compressor: { on, thresholdDb: 0, ratio: 1.5 } } })
+    const echo = (beats: 0.25 | 0.5 | 1): Change => ({ mix: { echo: { on: true, beats, level: 0.8 } } })
+    const result: Record<string, number> = {}
+    for (const gap of [0.02, 0.06, 0.1, 0.145, 0.16, 0.2]) {
+      result[`EQ through 0, ${gap} s`] = await run(eq(-0.5), [eq(0), eq(0.5)], gap)
+      result[`EQ to 0, back and to 0, ${gap} s`] = await run(eq(-0.5), [eq(0), eq(0.5), eq(0)], gap)
+      result[`compressor on and off, ${gap} s`] = await run(compressor(false), [compressor(true), compressor(false)], gap)
+      result[`compressor on, off and on, ${gap} s`] = await run(compressor(false), [true, false, true].map(compressor), gap)
+    }
+    const lengths = Array.from({ length: 12 }, (_, i): Change => ({ master: { reverbSec: 2 + i / 10 } }))
+    result['reverb length drag'] = await run({ mix: { reverb: 1 } }, lengths, 0.05, false)
+    result['echo time'] = await run(echo(0.25), [echo(0.5), echo(1), echo(0.25)], 0.05, false)
+    return result
+  })
+  for (const [change, level] of Object.entries(quietest)) {
+    expect.soft(level, change).toBeGreaterThan(change.startsWith('reverb') ? 0.2 : change.startsWith('echo') ? 0.3 : 0.85)
+  }
+})

@@ -10,8 +10,9 @@ const PAUSE_EVERY_SEC = 2
 const SETTLE_SEC = 0.5
 /** Without pausing, all audio has to be in memory at once. */
 const MAX_LOADED_MINUTES = 30
-/** Every group needs memory for the whole song. */
 const MAX_GROUPS = 3
+/** Every group needs memory for the whole song. This much sound takes about 700 MB. */
+const MAX_RENDERED_SEC = 1860
 /** Clip lengths are rounded, so a read may run past the end of its file by a sample or two. */
 const SHORT_BY_FRAMES = 100
 
@@ -49,7 +50,7 @@ export async function renderMix(
 
   // Each group renders on a processor core of its own. Volume and reverb act on every track separately,
   // so the groups add up to exactly what one mixer would give.
-  const count = Math.max(1, Math.min(MAX_GROUPS, navigator.hardwareConcurrency - 1, heard.length))
+  const count = groupCount(lengthSec, heard.length, navigator.hardwareConcurrency)
   const groups = Array.from({ length: count }, (_, group) => heard.filter((_track, i) => i % count === group))
   const done = groups.map(() => 0)
   // Ends the other groups when one fails.
@@ -81,6 +82,10 @@ export async function renderMix(
   }
 }
 
+/** How many parts to render at once. */
+export const groupCount = (lengthSec: number, tracks: number, cores: number): number =>
+  Math.max(1, Math.min(MAX_GROUPS, cores - 1, tracks, Math.floor(MAX_RENDERED_SEC / lengthSec)))
+
 const canPause = () => 'suspend' in OfflineAudioContext.prototype
 
 function renderPart(
@@ -109,19 +114,31 @@ function renderPart(
     }
 
     const run = async () => {
-      const mixer = new Mixer(ctx, ctx.destination)
+      const out = new GainNode(ctx)
+      out.connect(ctx.destination)
+      const mixer = new Mixer(ctx, out)
       mixer.setProject(project)
       const player = new StreamPlayer(ctx, (trackId) => mixer.input(trackId), readAll, () => {})
       await player.prepare(planClips(project, 0))
       player.start(SETTLE_SEC)
       await player.pump(canPause() ? undefined : lengthSec)
+      signal.throwIfAborted()
       if (canPause()) {
         for (let at = PAUSE_EVERY_SEC; at < lengthSec; at += PAUSE_EVERY_SEC) {
           void ctx.suspend(at).then(async () => {
-            // Left paused, an abandoned render is simply thrown away.
-            if (signal.aborted) return
-            onProgress(at / lengthSec)
-            await player.pump()
+            try {
+              if (!signal.aborted) {
+                onProgress(at / lengthSec)
+                await player.pump()
+              }
+            } catch (error) {
+              reject(error)
+            }
+            // The browser keeps a render that never finishes, so an abandoned one runs on, with nothing to do.
+            if (signal.aborted) {
+              player.stop()
+              out.disconnect()
+            }
             await ctx.resume()
           })
         }

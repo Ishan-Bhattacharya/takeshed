@@ -192,6 +192,16 @@ test('the meters move, and say when the mix is too loud', async ({ page }) => {
   await expect(warning).toBeHidden()
 })
 
+test('a mix that got too loud while the mixer was closed is still reported', async ({ page }) => {
+  await openWith(page, 'a', 'b', 'c')
+  for (const name of ['a', 'b', 'c']) await slider(head(page, name), `${name} volume`).fill('6')
+  await button(page, 'Play').click()
+  await page.waitForTimeout(600)
+  await button(page, 'Stop').click()
+  await button(page, 'Mixer').click()
+  await expect(channel(page, 'Master').getByText('Too loud')).toBeVisible()
+})
+
 test('mixing works during a take', async ({ page }) => {
   await openWith(page, 'a')
   await button(page, 'Mixer').click()

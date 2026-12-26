@@ -15,6 +15,8 @@ const GLIDE_SEC = 0.01
 /** A new effect hears this much sound before it is faded in. A compressor needs the most time to settle. */
 const LEAD_SEC = 0.15
 const FADE_SEC = 0.003
+/** The audio thread runs ahead of the clock seen here by up to about this much. */
+const CANCEL_SEC = 0.05
 /** After this many times its rate, a glide has less than 0.01% to go. */
 const GLIDE_RATES = 10
 const CLEAN_UP_MS = 200
@@ -41,9 +43,18 @@ interface Strip {
   output: AudioNode
 }
 
+/** A swap of one unit for another, which starts a little later so that the new one can settle. */
+interface Swap {
+  old: Unit | null
+  atSec: number
+  isCancelled: boolean
+}
+
 /** A place in the graph for one effect, or for none. */
 class Slot {
+  /** The newest unit. While a swap waits to start, the old one is still what is heard. */
   private unit: Unit | null = null
+  private swap: Swap | null = null
 
   constructor(
     private readonly mixer: Mixer,
@@ -54,7 +65,12 @@ class Slot {
   /** Swaps in what create makes, unless a unit with that key is already there. A null key empties the slot. */
   use(key: string | null, create: () => Omit<Unit, 'key' | 'fader'> & { last: AudioNode }): Unit | null {
     if (key === (this.unit?.key ?? null)) return this.unit
-    const old = this.unit
+    // Replaced before anyone heard it, so the old unit simply stays until the newest is ready.
+    if (this.swap && this.mixer.canCancel(this.swap.atSec)) this.cancel(this.swap)
+    if (key === (this.unit?.key ?? null)) return this.unit
+
+    const swap: Swap = { old: this.unit, atSec: this.mixer.nextFadeSec(), isCancelled: false }
+    this.swap = swap
     this.unit = null
     if (key !== null) {
       const { first, last, update } = create()
@@ -62,16 +78,29 @@ class Slot {
       last.connect(fader).connect(this.to)
       this.from.connect(first)
       this.unit = { key, first, fader, update }
-      this.mixer.fade(fader.gain, 1)
+      this.mixer.fade(fader.gain, 1, swap.atSec)
     }
+    const { old } = swap
     if (old) {
-      this.mixer.fade(old.fader.gain, 0)
+      this.mixer.fade(old.fader.gain, 0, swap.atSec)
       this.mixer.later(() => {
-        this.from.disconnect(old.first)
-        old.fader.disconnect()
+        if (!swap.isCancelled) this.remove(old)
       })
     }
     return this.unit
+  }
+
+  private cancel(swap: Swap): void {
+    swap.isCancelled = true
+    if (this.unit) this.remove(this.unit)
+    swap.old?.fader.gain.cancelScheduledValues(swap.atSec)
+    this.unit = swap.old
+    this.swap = null
+  }
+
+  private remove(unit: Unit): void {
+    this.from.disconnect(unit.first)
+    unit.fader.disconnect()
   }
 }
 
@@ -140,12 +169,27 @@ export class Mixer {
     return new GainNode(this.ctx, { gain: value, channelCount: 2, channelCountMode: 'explicit' })
   }
 
-  /** Fades a unit in or out. Faders that start together always add up to one. */
-  fade(param: AudioParam, target: number): void {
-    this.move(param, target, LEAD_SEC, FADE_SEC)
+  /** When a unit made now can be faded in. */
+  nextFadeSec(): number {
+    return this.ctx.currentTime + LEAD_SEC
   }
 
-  /** Runs once fades that start now are over. */
+  /** Whether a fade is still far enough off that the audio thread can't have started it. */
+  canCancel(atSec: number): boolean {
+    return !this.isIdle && this.ctx.currentTime < atSec - CANCEL_SEC
+  }
+
+  /** Fades a unit in or out, after any fade it already has. Faders that start together always add up to one. */
+  fade(param: AudioParam, target: number, atSec: number): void {
+    if (this.isIdle) {
+      param.value = target
+      return
+    }
+    param.setTargetAtTime(target, atSec, FADE_SEC)
+    param.setValueAtTime(target, atSec + FADE_SEC * GLIDE_RATES)
+  }
+
+  /** Runs once fades made now are over. */
   later(action: () => void): void {
     if (this.isIdle) return action()
     const until = this.ctx.currentTime + LEAD_SEC + FADE_SEC * 20
@@ -161,10 +205,6 @@ export class Mixer {
   }
 
   private glide(param: AudioParam, target: number): void {
-    this.move(param, target, 0, GLIDE_SEC)
-  }
-
-  private move(param: AudioParam, target: number, delaySec: number, rateSec: number): void {
     if ((this.targets.get(param) ?? param.value) === Math.fround(target)) return
     this.targets.set(param, Math.fround(target))
     if (this.isIdle) {
@@ -172,11 +212,10 @@ export class Mixer {
       return
     }
     const { currentTime } = this.ctx
-    const startAt = currentTime + delaySec
     param.cancelScheduledValues(currentTime)
-    param.setTargetAtTime(target, startAt, rateSec)
+    param.setTargetAtTime(target, currentTime, GLIDE_SEC)
     // Left to itself, a glide goes on for good, and costs far more than a fixed value.
-    param.setValueAtTime(target, startAt + rateSec * GLIDE_RATES)
+    param.setValueAtTime(target, currentTime + GLIDE_SEC * GLIDE_RATES)
   }
 
   private createStrip(): Strip {
@@ -231,8 +270,8 @@ export class Mixer {
 
   private removeStrip(id: Id, { left, right, output, send }: Strip): void {
     this.strips.delete(id)
-    this.fade(left.gain, 0)
-    this.fade(right.gain, 0)
+    this.glide(left.gain, 0)
+    this.glide(right.gain, 0)
     this.later(() => {
       output.disconnect()
       send.disconnect()

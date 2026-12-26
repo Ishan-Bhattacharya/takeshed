@@ -311,6 +311,19 @@ export function createStudio() {
   }
 
   let isMixTooLoud = false
+  let levelFrame = 0
+  function masterPeak(): number {
+    const peak = mixer.peak('master')
+    if (peak >= 1) isMixTooLoud = true
+    return peak
+  }
+  /** Checks the level for as long as the song plays, whether or not the mixer is open. */
+  function watchLevel(): void {
+    cancelAnimationFrame(levelFrame)
+    if (!transport.isPlaying) return
+    masterPeak()
+    levelFrame = requestAnimationFrame(watchLevel)
+  }
   const meter = { peak: 0, clipped: false }
   let preview: Promise<Microphone | null> | null = null
   let wantsPreview = false
@@ -393,6 +406,7 @@ export function createStudio() {
       }
       const isPlaying = transport.isPlaying && recording !== 'off'
       update({ recording, isPlaying, revealCount: state.revealCount + (recording === 'counting' ? 1 : 0) })
+      watchLevel()
     },
     onMessage: (message) => addErrors([message]),
   })
@@ -513,6 +527,7 @@ export function createStudio() {
       }
     }
     update({ isPlaying: transport.isPlaying, revealCount: state.revealCount + (transport.isPlaying ? 1 : 0) })
+    watchLevel()
   }
 
   function selectClip(selectedClipId: Id | null): void {
@@ -551,9 +566,7 @@ export function createStudio() {
     setMix,
     /** The loudest recent sample of a track or of the whole mix, where 1 is full scale. */
     peak(id: Id | 'master') {
-      const peak = mixer.peak(id)
-      if (id === 'master' && peak >= 1) isMixTooLoud = true
-      return peak
+      return id === 'master' ? masterPeak() : mixer.peak(id)
     },
     /** Whether the mix has reached full scale since playback last started. */
     isMixTooLoud: () => isMixTooLoud,

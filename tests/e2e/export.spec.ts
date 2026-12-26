@@ -205,6 +205,46 @@ test('cancelling stops the export quickly', async ({ page }) => {
   expect(result.ms).toBeLessThan(5000)
 })
 
+test('a cancelled or failed export gives its memory back', async ({ page }) => {
+  await page.evaluate(() => {
+    const refs: WeakRef<OfflineAudioContext>[] = []
+    const Original = OfflineAudioContext
+    window.OfflineAudioContext = class extends Original {
+      constructor(...args: [number, number, number]) {
+        super(...args)
+        refs.push(new WeakRef(this))
+      }
+    } as typeof OfflineAudioContext
+    Object.assign(window, { refs })
+  })
+  const clips = [0, 1, 2].map(() => [{ beat: 0, sec: 60 }])
+  for (let i = 0; i < 3; i++) await run(page, { sound: 'tones', clips, abortAt: 0.4 })
+  await run(page, { sound: 'tones', clips, broken: { how: 'throws', afterFrames: 30 * 48_000 } })
+  const session = await page.context().newCDPSession(page)
+  const alive = async () => {
+    await session.send('HeapProfiler.collectGarbage')
+    return page.evaluate(() => (window as unknown as { refs: WeakRef<object>[] }).refs.filter((ref) => ref.deref()).length)
+  }
+  // The browser may hold on to the last one it finished.
+  await expect.poll(alive, { timeout: 10_000 }).toBeLessThanOrEqual(1)
+})
+
+test('running out of memory part way fails the export, rather than leaving it hanging', async ({ page }) => {
+  await page.evaluate(() => {
+    const { createBuffer } = BaseAudioContext.prototype
+    let calls = 0
+    BaseAudioContext.prototype.createBuffer = function (...args) {
+      if (++calls > 6) throw new DOMException('out of memory', 'NotSupportedError')
+      return createBuffer.apply(this, args)
+    }
+  })
+  const result = await Promise.race([
+    run(page, { sound: 'tones', clips: [[{ beat: 0, sec: 40 }]] }),
+    page.waitForTimeout(5000).then(() => 'still going'),
+  ])
+  expect(result).toMatchObject({ failed: expect.stringContaining('NotSupportedError') })
+})
+
 test('a browser that cannot pause a render still exports, up to a limit', async ({ page }) => {
   const short = await run(page, { sound: 'click', clips: [[0, 40].map((beat) => ({ beat, sec: 1 }))], noSuspend: true })
   expect(short).toMatchObject({ clicks: [0, 20 * 44_100] })
