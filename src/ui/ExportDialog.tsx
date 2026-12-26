@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { exportFileName } from '../app/exportWav'
+import { fileName } from '../app/exportWav'
 import type { ExportResult, Studio, StudioState } from '../app/studio'
 import { mixLengthSec } from '../engine/render'
 import { formatMinutes } from './formatPosition'
@@ -35,7 +35,7 @@ export function ExportDialog({ studio, state, onClose }: Props) {
     >
       <h2 id="export-title">Export</h2>
       <p>
-        <strong>{exportFileName(project.name)}</strong> {formatMinutes(mixLengthSec(project))}
+        <strong>{fileName(project.name, '.wav')}</strong> {formatMinutes(mixLengthSec(project))}
       </p>
       {missing.length > 0 && (
         <p>

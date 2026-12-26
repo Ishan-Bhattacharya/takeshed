@@ -28,10 +28,11 @@ import {
   usedAudio,
   type ProjectSummary,
 } from '../storage/projectStore'
-import { download, exportFileName, exportWav } from './exportWav'
+import { download, exportWav, fileName } from './exportWav'
 import { importAudio, TRACK_COLORS, type FailedImport } from './importAudio'
 import { measureDelay } from './calibrate'
 import { rebuildPeaks } from './peaks'
+import { forget, isProjectFile, OpenFileError, openProjectFile, PROJECT_FILE, saveProjectFile } from './projectFile'
 import { createRecorder, microphoneMessage, recoverTakes, type RecordingState } from './recording'
 import { loadSettings, saveSettings, type Drawer } from './settings'
 import { storeAudio } from './storeAudio'
@@ -292,15 +293,16 @@ export function createStudio() {
    * Leaves this project for the one that choose() makes the latest. Opening the page again is the one way a project
    * is opened, so nothing of the old one can linger.
    */
-  async function switchProject(choose: () => Promise<void>): Promise<void> {
+  async function switchProject(choose: () => Promise<void>): Promise<boolean> {
     const { phase, project } = state
-    if ((phase !== 'ready' && phase !== 'blocked') || isBusy()) return
+    if ((phase !== 'ready' && phase !== 'blocked') || isBusy()) return false
     transport.stop()
     // Nothing can be edited from here on, so nothing can be saved after the other project is chosen.
     update({ phase: 'loading', isPlaying: false })
     const stay = (message: string) => {
       update({ phase })
       addErrors([message])
+      return false
     }
     if (phase === 'ready') {
       await autosave.flush()
@@ -308,12 +310,48 @@ export function createStudio() {
     }
     try {
       await choose()
-      const isUntouched = project.tracks.length === 0 && ['', 'Untitled'].includes(project.name.trim())
-      if (phase === 'ready' && isUntouched) await deleteProject(project.id)
     } catch {
       return stay("Your browser couldn't open the other project. Try again.")
     }
+    const isUntouched = project.tracks.length === 0 && ['', 'Untitled'].includes(project.name.trim())
+    if (phase === 'ready' && isUntouched) await deleteProject(project.id).catch(() => {})
     location.reload()
+    return true
+  }
+
+  /** Opens a project file as a new project. */
+  async function openFile(file: Blob): Promise<void> {
+    const { phase } = state
+    if ((phase !== 'ready' && phase !== 'blocked') || isBusy()) return
+    update({ isImporting: true })
+    let project: Project
+    try {
+      project = await openProjectFile(file, store)
+    } catch (error) {
+      return addErrors([error instanceof OpenFileError ? error.message : "Couldn't open this file."])
+    } finally {
+      update({ isImporting: false })
+    }
+    if (!(await switchProject(() => saveProject(project)))) await forget(usedAssetIds(project), store)
+  }
+
+  /** Downloads the project with its audio, for keeping or sharing. */
+  async function saveFile(): Promise<void> {
+    if (state.phase !== 'ready' || isBusy()) return
+    try {
+      const { file, missing } = await saveProjectFile(state.project, store)
+      if (missing.length > 0) addErrors([`The file was saved without ${missing.join(', ')}, which couldn't be found.`])
+      download(file, fileName(state.project.name, PROJECT_FILE))
+    } catch {
+      addErrors(["Couldn't save the project as a file. Try again."])
+    }
+  }
+
+  /** Files dropped on the page: audio goes into this project, then a project is opened. */
+  async function openFiles(files: File[]): Promise<void> {
+    await importFiles(files.filter((file) => !isProjectFile(file)))
+    const project = files.find(isProjectFile)
+    if (project) await openFile(project)
   }
 
   /** Every saved project, and the open one even if it is new. */
@@ -326,7 +364,7 @@ export function createStudio() {
   }
 
   async function removeProject(id: Id): Promise<void> {
-    if (state.phase === 'ready' && id === state.project.id) return switchProject(() => deleteProject(id))
+    if (state.phase === 'ready' && id === state.project.id) return void (await switchProject(() => deleteProject(id)))
     if (isBusy()) return
     const project = await loadProject(id).catch(() => null)
     await deleteProject(id)
@@ -581,7 +619,7 @@ export function createStudio() {
         },
       })
       if (signal.aborted) return null
-      download(file, exportFileName(project.name))
+      download(file, fileName(project.name, '.wav'))
       return { ok: true, peakDb }
     } catch (error) {
       if (signal.aborted) return null
@@ -659,9 +697,10 @@ export function createStudio() {
     },
     dispatch,
     projects,
-    openProject: (id: Id) => (id === state.project.id ? Promise.resolve() : switchProject(() => markLatest(id))),
-    /** Saves a project and opens it. */
-    addProject: (project: Project) => switchProject(() => saveProject(project)),
+    openProject: (id: Id) => switchProject(() => markLatest(id)),
+    openFile,
+    openFiles,
+    saveFile,
     newProject: () => switchProject(() => saveProject(createProject())),
     deleteProject: removeProject,
     undo: () => step(undo),

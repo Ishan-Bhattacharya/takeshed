@@ -26,6 +26,8 @@ export interface PcmStore {
   /** One array per channel, shorter if the audio ends first. */
   read(id: Id, channels: number, fromFrame: number, frames: number): Promise<Float32Array[]>
   frameCount(id: Id, channels: number): Promise<number | null>
+  /** All of the interleaved samples, without loading them. */
+  file(id: Id): Promise<Blob | null>
   savePeaks(id: Id, peaks: Float32Array): Promise<void>
   loadPeaks(id: Id): Promise<Float32Array | null>
   remove(id: Id): Promise<void>
@@ -171,6 +173,8 @@ export function createPcmStore(): PcmStore {
         return samples
       })
     },
+
+    file: audioFile,
 
     async frameCount(id, channels) {
       const file = await audioFile(id)

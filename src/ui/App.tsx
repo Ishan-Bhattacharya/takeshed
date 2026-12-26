@@ -104,7 +104,7 @@ export function App() {
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault()
-        void studio.importFiles([...event.dataTransfer.files])
+        void studio.openFiles([...event.dataTransfer.files])
       }}
     >
       <TransportBar studio={studio} state={state} onExport={() => setExportOpen(true)} onProjects={() => setProjectsOpen(true)} />

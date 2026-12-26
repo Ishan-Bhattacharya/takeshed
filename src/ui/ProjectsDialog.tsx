@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { PROJECT_FILE } from '../app/projectFile'
 import type { Studio, StudioState } from '../app/studio'
 import type { Id } from '../model/project'
 import type { ProjectSummary } from '../storage/projectStore'
@@ -11,6 +12,7 @@ interface Props {
 
 export function ProjectsDialog({ studio, state, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
   const [deletingId, setDeletingId] = useState<Id | null>(null)
   const [message, setMessage] = useState('')
@@ -40,7 +42,7 @@ export function ProjectsDialog({ studio, state, onClose }: Props) {
   }
 
   // If the switch fails, the message is on the page behind this window.
-  const leave = (go: () => Promise<void>) => {
+  const leave = (go: () => Promise<unknown>) => {
     onClose()
     void go()
   }
@@ -58,7 +60,7 @@ export function ProjectsDialog({ studio, state, onClose }: Props) {
       }}
     >
       <h2 id="projects-title">Projects</h2>
-      <p>They are kept in this browser, on this computer.</p>
+      <p>They are kept in this browser, on this computer. Save one as a file to share it or keep a copy.</p>
       {message && <p role="alert">{message}</p>}
       <ul>
         {projects?.map(({ id, name, savedAt, trackCount }) => {
@@ -101,10 +103,28 @@ export function ProjectsDialog({ studio, state, onClose }: Props) {
         <button type="button" className="toggle" onClick={() => leave(studio.newProject)}>
           New project
         </button>
+        <button type="button" className="toggle" onClick={() => picker.current!.click()}>
+          Open a file
+        </button>
+        {state.phase === 'ready' && (
+          <button type="button" className="toggle" onClick={() => void studio.saveFile()}>
+            Save as a file
+          </button>
+        )}
         <button type="button" className="toggle" onClick={onClose}>
           Close
         </button>
       </div>
+      <input
+        ref={picker}
+        type="file"
+        accept={PROJECT_FILE}
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) leave(() => studio.openFile(file))
+        }}
+      />
     </dialog>
   )
 }

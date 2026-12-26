@@ -102,7 +102,7 @@ const clamp = (value: number, [min, max]: readonly [min: number, max: number]) =
 const isSame = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 /** The usable part of a pattern, with every note inside it. */
-function cleanPattern({ bars, notes }: Pattern, { type }: Instrument): Pattern {
+export function cleanPattern({ bars, notes }: Pattern, { type }: Instrument): Pattern {
   const length = bars * BEATS_PER_BAR
   const range = type === 'drums' ? ([0, DRUM_SOUNDS.length - 1] as const) : ([LOWEST, HIGHEST] as const)
   return {
@@ -123,7 +123,7 @@ function cleanPattern({ bars, notes }: Pattern, { type }: Instrument): Pattern {
   }
 }
 
-function cleanInstrument(next: Instrument, current: Instrument): Instrument {
+export function cleanInstrument(next: Instrument, current: Instrument): Instrument {
   if (next.type === 'drums') return KITS.includes(next.kit) ? { type: 'drums', kit: next.kit } : current
   if (current.type !== 'synth') return current
   const number = (key: keyof typeof SYNTH_LIMITS) =>

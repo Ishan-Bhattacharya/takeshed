@@ -24,9 +24,9 @@ export async function exportWav(
 }
 
 /** The project's name, without characters that file systems refuse. */
-export function exportFileName(projectName: string): string {
+export function fileName(projectName: string, ending: string): string {
   const clean = projectName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/^[\s.]+|[\s.]+$/g, '')
-  return `${clean || 'Untitled'}.wav`
+  return `${clean || 'Untitled'}${ending}`
 }
 
 /** Hands a file to the browser to save. */

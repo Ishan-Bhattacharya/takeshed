@@ -75,8 +75,8 @@ type Limits = { readonly [key: string]: Range | Limits | undefined }
 function merge<T extends object>(current: T, change: object, limits: Limits): T {
   const next = { ...current } as Record<string, unknown>
   for (const [key, value] of Object.entries(change)) {
-    const old = next[key]
-    if (typeof value !== typeof old) continue
+    const old = Object.hasOwn(next, key) ? next[key] : undefined
+    if (typeof value !== typeof old || value === null) continue
     const limit = limits[key]
     if (typeof value === 'object') next[key] = merge(old as object, value as object, limit as Limits)
     else if (key === 'beats') next[key] = ECHO_BEATS.find((beats) => beats === value) ?? old
@@ -88,6 +88,10 @@ function merge<T extends object>(current: T, change: object, limits: Limits): T 
   }
   return next as T
 }
+
+/** Settings from outside: the usable parts, with the usual value for the rest. */
+export const cleanMix = (mix: object): TrackMix => merge(defaultTrackMix, mix, TRACK_LIMITS)
+export const cleanMaster = (master: object): MasterMix => merge(defaultMaster, master, MASTER_LIMITS)
 
 export const isMixCommand = (command: { type: string }): command is MixCommand =>
   command.type === 'setTrackMix' || command.type === 'setMaster'
