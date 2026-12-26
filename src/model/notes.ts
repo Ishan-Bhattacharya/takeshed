@@ -152,9 +152,13 @@ export function applyNoteCommand(project: Project, command: NoteCommand): Projec
       if (!('pattern' in clip) || !track.instrument || !PATTERN_BARS.includes(command.pattern.bars)) return project
       const pattern = cleanPattern(command.pattern, track.instrument)
       if (isSame(pattern, clip.pattern)) return project
-      // Otherwise bars added to a clip that plays its pattern once would not be heard.
+      // Otherwise bars added to a clip that plays its pattern once would not be heard. It never covers the next clip.
       const isWhole = clip.lengthBeats === patternBeats(clip.pattern)
-      const lengthBeats = isWhole ? Math.max(clip.lengthBeats, patternBeats(pattern)) : clip.lengthBeats
+      const later = track.clips.filter((item) => item !== clip && item.startBeat >= clip.startBeat)
+      const freeBeats = Math.min(...later.map(({ startBeat }) => startBeat)) - clip.startBeat
+      const lengthBeats = isWhole
+        ? Math.max(clip.lengthBeats, Math.min(freeBeats, patternBeats(pattern)))
+        : clip.lengthBeats
       const clips = track.clips.map((item) => (item === clip ? { ...clip, pattern, lengthBeats } : item))
       return replaceTrack(project, track, { ...track, clips })
     }

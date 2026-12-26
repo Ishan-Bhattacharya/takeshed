@@ -661,9 +661,13 @@ export function createStudio() {
       if (findClip(state.project, clip.id)) selectClip(clip.id)
     },
     /** Changes with the same gesture number are undone together. */
-    setPattern(clipId: Id, pattern: Pattern, gesture: number | null) {
+    /**
+     * Changes with the same gesture number are one undo step. With the same name they are too, if they follow
+     * each other quickly, as when a key is held.
+     */
+    setPattern(clipId: Id, pattern: Pattern, gesture: number | string | null) {
       const key = gesture === null ? undefined : `pattern-${clipId}-${gesture}`
-      dispatch({ type: 'setPattern', clipId, pattern }, key, Infinity)
+      dispatch({ type: 'setPattern', clipId, pattern }, key, typeof gesture === 'string' ? undefined : Infinity)
     },
     setInstrument(trackId: Id, instrument: Instrument, setting: string, drag: number | null) {
       dispatchSlider({ type: 'setInstrument', trackId, instrument }, `sound-${trackId}-${setting}`, drag)

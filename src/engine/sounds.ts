@@ -1,23 +1,30 @@
-import type { Id } from '../model/project'
 import type { Kit, Synth } from '../model/notes'
 import { drumHit } from './drums'
-import { createTone, type Fill } from './synth'
+import { createTone, type Tone } from './synth'
 
 const MAX_BYTES = 64 * 2 ** 20
-/** Tones are made this much at a time. */
-const PIECE_SEC = 0.25
+/** Held notes are made and kept in pieces of this many samples, a multiple of 16. */
+const PIECE_FRAMES = 8192
+
+interface HeldTone extends Tone {
+  /** The state at the start of each piece reached so far. A piece that was dropped is made again from there. */
+  states: Float64Array[]
+  /** How many of its pieces are kept. */
+  pieces: number
+}
 
 interface Kept {
   samples: Float32Array
-  /** How much of it has been made. */
-  made: number
-  fill: Fill | null
+  /** What it is a piece of. Drums are kept whole. */
+  toneKey: string | null
 }
 
 /** Makes sounds when they are first needed, and keeps the ones used most recently. */
 export class Sounds {
   /** Least recently used first. */
-  private readonly kept = new Map<Id, Kept>()
+  private readonly kept = new Map<string, Kept>()
+  /** Those with a piece kept. */
+  private readonly tones = new Map<string, HeldTone>()
   private total = 0
 
   constructor(
@@ -30,55 +37,63 @@ export class Sounds {
   }
 
   drum(kit: Kit, pitch: number): Float32Array {
-    const key = `${kit}-${pitch}`
-    return this.use(key, () => {
-      const samples = drumHit(kit, pitch, this.sampleRate)
-      return { samples, made: samples.length, fill: null }
-    }).samples
+    return this.use(`${kit}-${pitch}`, null, () => drumHit(kit, pitch, this.sampleRate))
   }
 
-  /** The start of a held note, at least this many samples long. */
-  tone({ preset, brightness }: Synth, pitch: number, frames: number): Float32Array {
-    const piece = Math.round(PIECE_SEC * this.sampleRate)
-    const kept = this.use(`${preset}-${brightness}-${pitch}`, () => ({
-      samples: new Float32Array(piece),
-      made: 0,
-      fill: createTone(preset, pitch, brightness, this.sampleRate),
-    }))
-    if (kept.made < frames) {
-      const to = Math.ceil(frames / piece) * piece
-      if (kept.samples.length < to) {
-        const longer = new Float32Array(Math.max(to, kept.samples.length * 2))
-        longer.set(kept.samples)
-        this.total += longer.byteLength - kept.samples.byteLength
-        kept.samples = longer
-        this.dropOldest()
-      }
-      kept.fill!(kept.samples, kept.made, to)
-      kept.made = to
+  /** Part of a held note, counted in samples from its start. */
+  tone({ preset, brightness }: Synth, pitch: number, from: number, to: number): Float32Array {
+    const out = new Float32Array(to - from)
+    const toneKey = `${preset}-${brightness}-${pitch}`
+    for (let i = Math.floor(from / PIECE_FRAMES); i * PIECE_FRAMES < to; i++) {
+      const samples = this.use(`${toneKey}-${i}`, toneKey, () => {
+        const tone = this.tones.get(toneKey) ?? this.begin(createTone(preset, pitch, brightness, this.sampleRate))
+        this.tones.set(toneKey, tone)
+        tone.pieces++
+        return makePiece(tone, i)
+      })
+      const start = i * PIECE_FRAMES
+      const first = Math.max(from, start)
+      out.set(samples.subarray(first - start, to - start), first - from)
     }
-    return kept.samples.subarray(0, kept.made)
+    return out
   }
 
-  private use(key: string, make: () => Kept): Kept {
+  private begin(tone: Tone): HeldTone {
+    return { ...tone, states: [tone.start], pieces: 0 }
+  }
+
+  private use(key: string, toneKey: string | null, make: () => Float32Array): Float32Array {
     let kept = this.kept.get(key)
     if (kept) {
       this.kept.delete(key)
     } else {
-      kept = make()
+      kept = { samples: make(), toneKey }
       this.total += kept.samples.byteLength
     }
     this.kept.set(key, kept)
     this.dropOldest()
-    return kept
+    return kept.samples
   }
 
   /** The newest always stays, because it is about to be used. */
   private dropOldest(): void {
-    for (const [key, { samples }] of this.kept) {
+    for (const [key, { samples, toneKey }] of this.kept) {
       if (this.total <= this.maxBytes || this.kept.size === 1) return
       this.kept.delete(key)
       this.total -= samples.byteLength
+      const tone = toneKey === null ? undefined : this.tones.get(toneKey)
+      if (tone && --tone.pieces === 0) this.tones.delete(toneKey!)
     }
   }
+}
+
+function makePiece({ states, fill }: HeldTone, index: number): Float32Array {
+  const samples = new Float32Array(PIECE_FRAMES)
+  // Usually one turn. More when playback starts in the middle of a note.
+  for (let i = Math.min(index, states.length - 1); i <= index; i++) {
+    const state = states[i]!.slice()
+    fill(state, samples, i * PIECE_FRAMES)
+    states[i + 1] ??= state
+  }
+  return samples
 }

@@ -53,7 +53,8 @@ test('letters play the selected instrument, and stop when let go', async ({ page
   expect(await noteCount(page)).toBe(0)
 
   await addTrack(page, 'Drums')
-  await keysSwitch(page).click()
+  // It stays on for the next track.
+  await expect(keysSwitch(page)).toHaveAttribute('aria-pressed', 'true')
   await forgetTape(page)
   await page.keyboard.press('s')
   await expect.poll(async () => (await heard(page)).peak).toBeGreaterThan(0.05)
@@ -109,6 +110,41 @@ for (const [name, end] of endings) {
     await page.keyboard.up('d')
   })
 }
+
+test('letters go on playing after a sound or a kit is chosen', async ({ page }) => {
+  await addTrack(page, 'Synth')
+  await keysSwitch(page).click()
+  const sound = panel(page).getByRole('combobox', { name: 'Sound' })
+  await sound.selectOption('lead')
+  await sound.focus()
+  await forgetTape(page)
+  await page.keyboard.press('k', { delay: 200 })
+  expect((await heard(page)).peak).toBeGreaterThan(0.02)
+  await expect(sound).toHaveValue('lead')
+})
+
+test('the switch stays on for another clip, and for a track without clips', async ({ page }) => {
+  await addTrack(page, 'Synth')
+  await keysSwitch(page).click()
+  await page.keyboard.press('x')
+  await page.locator('.ruler').click({ position: { x: 80, y: 5 } })
+  await panel(page).getByRole('button', { name: 'New clip' }).click()
+  await expect(clipOptions(page)).toHaveCount(2)
+  await clipOptions(page).first().click({ position: { x: 20, y: 30 } })
+  await page.keyboard.press('s')
+  await expect(clipOptions(page)).toHaveCount(2)
+  await expect(keysSwitch(page)).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel(page)).toContainText('from C5')
+  for (let left = 1; left >= 0; left--) {
+    await clipOptions(page).first().click({ position: { x: 20, y: 30 } })
+    await page.keyboard.press('Delete')
+    await expect(clipOptions(page)).toHaveCount(left)
+  }
+  await expect(keysSwitch(page)).toHaveAttribute('aria-pressed', 'true')
+  await forgetTape(page)
+  await page.keyboard.press('a', { delay: 200 })
+  expect((await heard(page)).peak).toBeGreaterThan(0.02)
+})
 
 test('typing a project name plays nothing', async ({ page }) => {
   await addTrack(page, 'Drums')

@@ -122,6 +122,14 @@ test('a longer pattern lengthens a clip that was one pattern long, and no other'
   expect(parts(get(setNotes([note()], 1, setNotes([note()], 2, short))))).toEqual([4, 8, 0])
 })
 
+test('a longer pattern lengthens its clip only as far as the next clip', () => {
+  const short = run({ type: 'trimClip', clipId: 'c1', edge: 'end', beat: 8 })
+  const nextAt = (startBeat: number) =>
+    run({ type: 'addNoteClip', trackId: 's', clip: { ...get(short), id: 'c2', startBeat } as NoteClip }, short)
+  expect(parts(get(setNotes([note()], 4, nextAt(8))))).toEqual([4, 4, 0])
+  expect(parts(get(setNotes([note()], 4, nextAt(14))))).toEqual([4, 10, 0])
+})
+
 test('a new clip takes the bar asked for, or what is free of it, or the next free one', () => {
   const [track] = p.tracks
   expect(freeBar(track!, 1.5, 120)).toEqual({ startBeat: 0, lengthBeats: 4 })

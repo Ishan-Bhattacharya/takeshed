@@ -133,12 +133,14 @@ export function mixNotes(
     const from = Math.max(fromFrame, start)
     let to = Math.min(fromFrame + frames, release + releaseFrames, cut + cutFrames)
     if (from >= to) continue
-    const samples =
-      instrument.type === 'drums' ? sounds.drum(instrument.kit, pitch) : sounds.tone(instrument, pitch, to - start)
-    to = Math.min(to, start + samples.length)
+    const isDrum = instrument.type === 'drums'
+    const samples = isDrum
+      ? sounds.drum(instrument.kit, pitch).subarray(from - start)
+      : sounds.tone(instrument, pitch, from - start, to - start)
+    to = Math.min(to, from + samples.length)
     const gain = velocityGain(velocity)
     for (let i = from; i < to; i++) {
-      let value = samples[i - start]! * gain
+      let value = samples[i - from]! * gain
       if (i > release) value *= (1 - (i - release) / releaseFrames) ** 2
       if (i > cut) value *= 1 - (i - cut) / cutFrames
       out[i - fromFrame]! += value

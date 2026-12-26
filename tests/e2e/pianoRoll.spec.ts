@@ -150,6 +150,28 @@ test('the keyboard alone can write a tune', async ({ page }) => {
   expect(await notes(page)).toEqual([[60, 0, 0.5], [63, 0.75, 0.75]])
 })
 
+test('holding a key to move, lengthen or change the loudness of a note is one undo step', async ({ page }) => {
+  await setNotes(page, [[60, 0, 1]], 4)
+  await roll(page).focus()
+  await page.keyboard.press('Enter')
+  const hold = async (key: string) => {
+    for (let i = 0; i < 6; i++) await page.keyboard.down(key)
+    await page.keyboard.up(key)
+  }
+  await hold('ArrowRight')
+  await hold(']')
+  expect(await notes(page)).toEqual([[60, 1.5, 2.5]])
+  await panel(page).getByRole('slider', { name: 'Loudness' }).focus()
+  await hold('ArrowLeft')
+  await button(page, 'Undo').click()
+  await expect(panel(page).getByRole('slider', { name: 'Loudness' })).toHaveValue('0.7')
+  expect(await notes(page)).toEqual([[60, 1.5, 2.5]])
+  await button(page, 'Undo').click()
+  expect(await notes(page)).toEqual([[60, 1.5, 1]])
+  await button(page, 'Undo').click()
+  expect(await notes(page)).toEqual([[60, 0, 1]])
+})
+
 test('Esc and undo during a drag leave nothing behind', async ({ page }) => {
   await setNotes(page, [[60, 0, 1]])
   for (const key of ['Escape', 'Control+z']) {

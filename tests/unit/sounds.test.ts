@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { drumHit } from '../../src/engine/drums'
 import { Sounds } from '../../src/engine/sounds'
 import { synthTone } from '../../src/engine/synth'
@@ -121,29 +121,49 @@ const synth: Synth = { type: 'synth', preset: 'pad', brightness: 0.5, releaseSec
 test('the same request gives the same samples', () => {
   expect(new Sounds(RATE).drum('deep', 1)).toEqual(new Sounds(RATE).drum('deep', 1))
   const sounds = new Sounds(RATE)
-  const early = sounds.tone(synth, 60, 1000).slice()
-  sounds.tone(synth, 60, 90_000)
-  expect(sounds.tone(synth, 60, 1000).slice(0, 1000)).toEqual(early.slice(0, 1000))
-  expect(sounds.tone(synth, 60, 90_000).slice(0, 90_000)).toEqual(synthTone('pad', 60, 0.5, 90_000 / RATE, RATE))
+  const early = sounds.tone(synth, 60, 0, 1000)
+  expect(sounds.tone(synth, 60, 0, 90_000)).toEqual(synthTone('pad', 60, 0.5, 90_000 / RATE, RATE))
+  expect(sounds.tone(synth, 60, 0, 1000)).toEqual(early)
 })
 
 test('a kept sound is not computed again', () => {
   const sounds = new Sounds(RATE)
   expect(sounds.drum('dry', 0)).toBe(sounds.drum('dry', 0))
-  expect(sounds.tone(synth, 60, 1000).buffer).toBe(sounds.tone({ ...synth, releaseSec: 2 }, 60, 1000).buffer)
+  sounds.tone(synth, 60, 0, 1000)
+  const filter = vi.spyOn(Math, 'tan')
+  sounds.tone({ ...synth, releaseSec: 2 }, 60, 0, 1000)
+  expect(filter).not.toHaveBeenCalled()
+  filter.mockRestore()
+})
+
+test.each(PRESETS)('any part of a %s is the same, whether or not its pieces were dropped', (preset) => {
+  const whole = synthTone(preset, 60, 0.5, 3, RATE)
+  // Room for two pieces.
+  const sounds = new Sounds(RATE, 70_000)
+  for (const [from, to] of [[100_000, 100_100], [0, 50_000], [8191, 8193], [120_000, 144_000], [16_384, 24_576]] as const) {
+    expect(sounds.tone({ ...synth, preset }, 60, from, to)).toEqual(whole.slice(from, to))
+    expect(sounds.bytes).toBeLessThanOrEqual(70_000)
+  }
 })
 
 test('kept sounds stay within the memory limit, and the oldest go first', () => {
   const sounds = new Sounds(RATE, 2_000_000)
-  const first = sounds.tone(synth, 24, RATE)
-  const second = sounds.tone(synth, 25, RATE)
+  const filter = vi.spyOn(Math, 'tan')
+  const isMade = (pitch: number) => {
+    filter.mockClear()
+    sounds.tone(synth, pitch, 0, RATE)
+    return filter.mock.calls.length > 0
+  }
+  isMade(24)
+  isMade(25)
   for (let pitch = 26; pitch < 60; pitch++) {
-    sounds.tone(synth, pitch, RATE)
+    expect(isMade(pitch)).toBe(true)
     // Used all the time, so it stays.
-    expect(sounds.tone(synth, 25, RATE).buffer).toBe(second.buffer)
+    expect(isMade(25)).toBe(false)
     expect(sounds.bytes).toBeLessThanOrEqual(2_000_000)
   }
-  expect(sounds.tone(synth, 24, RATE).buffer).not.toBe(first.buffer)
+  expect(isMade(24)).toBe(true)
+  filter.mockRestore()
 })
 
 test('a one-second note takes under 10 ms to compute', () => {

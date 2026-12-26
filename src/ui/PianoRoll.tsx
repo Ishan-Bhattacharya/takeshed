@@ -5,7 +5,7 @@ import { HIGHEST, LOWEST, MIN_NOTE_BEATS, NORMAL, patternBeats, type NoteClip, t
 import type { Id, Track } from '../model/project'
 import type { Grid } from '../model/snap'
 import { formatShare } from './mixFormat'
-import { PlayKeys } from './PlayKeys'
+import { PlayKeys, type PlayKeysState } from './PlayKeys'
 import { Slider } from './Slider'
 import { PITCHES, usePianoRoll, type Pen } from './usePianoRoll'
 import { usePlayingBeat } from './usePlayingBeat'
@@ -30,11 +30,13 @@ interface Props {
   track: Track
   clip: NoteClip
   pen: Pen
+  playKeys: PlayKeysState
+  onPlayKeys(change: Partial<PlayKeysState>): void
   onPen(change: Partial<Pen>): void
   disabled: boolean
 }
 
-export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: Props) {
+export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, onPlayKeys, disabled }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const { pattern, selection, setSelected, box, isDragging, onPointerDown, play } = usePianoRoll({
@@ -69,8 +71,10 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: 
       target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     })
 
-  const edit = (next: Pattern) => {
-    studio.setPattern(clip.id, next, null)
+  /** Repeats of one kind on the same notes, as when a key is held, are one undo step. */
+  const repeated = (kind: string) => [kind, ...chosen.map(({ id }) => id)].join()
+  const edit = (next: Pattern, gesture: string | null = null) => {
+    studio.setPattern(clip.id, next, gesture)
     reveal()
   }
 
@@ -94,7 +98,7 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: 
       event.preventDefault()
       if (hasSelection) {
         const next = moveNotes(pattern, selection, beats, semitones)
-        edit(next)
+        edit(next, repeated('move'))
         if (semitones && chosen.length === 1) play(next.notes.find(({ id }) => id === chosen[0]!.id)!.pitch)
         return
       }
@@ -108,7 +112,7 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: 
     if (longer && hasSelection) {
       const next = resizeNotes(pattern, selection, longer * step, pen.grid ?? MIN_NOTE_BEATS)
       onPen({ lengthBeats: next.notes.find(({ id }) => id === chosen[0]!.id)!.lengthBeats })
-      return edit(next)
+      return edit(next, repeated('length'))
     }
     if ((event.key === 'Delete' || event.key === 'Backspace') && hasSelection) {
       return edit({ ...pattern, notes: pattern.notes.filter(({ id }) => !selection.has(id)) })
@@ -164,10 +168,20 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: 
           onChange={(velocity, drag) => {
             onPen({ velocity })
             const notes = pattern.notes.map((note) => (selection.has(note.id) ? { ...note, velocity } : note))
-            if (hasSelection) studio.setPattern(clip.id, { ...pattern, notes }, drag)
+            if (hasSelection) studio.setPattern(clip.id, { ...pattern, notes }, drag ?? repeated('loudness'))
           }}
         />
-        <PlayKeys studio={studio} trackId={track.id} type="synth" disabled={state.isCalibrating} />
+        <PlayKeys
+          studio={studio}
+          trackId={track.id}
+          type="synth"
+          keys={playKeys}
+          onKeys={onPlayKeys}
+          disabled={state.isCalibrating}
+        />
+        {!playKeys.isOn && (
+          <span className="roll-help">Click to add a note, double-click to remove it. Shift+drag selects several.</span>
+        )}
       </div>
       <div className="roll-scroll" ref={scroller}>
         <PianoKeys studio={studio} trackId={track.id} disabled={disabled} />

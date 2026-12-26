@@ -6,6 +6,8 @@ import type { Sounds } from './sounds'
 const LONGEST_SEC = 30
 const PIECE_SEC = 0.5
 const TIMER_MS = 100
+/** A piece that starts late would run into the next one. */
+const LEAD_SEC = 0.01
 
 interface Voice {
   track: Track
@@ -85,6 +87,11 @@ export class LiveNotes {
     const { ctx } = this
     const voice = this.createVoice(track, pitch)
     this.held.set(key, voice)
+    // Kept for the call below. Making it takes time, and the start is chosen after that.
+    if (track.instrument?.type === 'synth') {
+      this.sounds.tone(track.instrument, pitch, 0, Math.ceil(PIECE_SEC * ctx.sampleRate))
+    }
+    voice.startAt = ctx.currentTime + LEAD_SEC
     this.queue(voice, PIECE_SEC)
     clearInterval(this.timer)
     this.timer = setInterval(() => {
@@ -104,7 +111,7 @@ export class LiveNotes {
     const until = Math.ceil((currentTime - voice.startAt + aheadSec) * sampleRate)
     if (until <= voice.queuedFrames) return
     const to = Math.max(until, voice.queuedFrames + Math.round((PIECE_SEC / 2) * sampleRate))
-    this.play(voice, this.sounds.tone(instrument, voice.pitch, to).slice(voice.queuedFrames, to))
+    this.play(voice, this.sounds.tone(instrument, voice.pitch, voice.queuedFrames, to))
   }
 
   private play(voice: Voice, samples: Float32Array): void {

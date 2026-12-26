@@ -19,7 +19,7 @@ import { isNoteClip, type Id, type Track } from '../model/project'
 import { secToBeats } from '../model/time'
 import { formatSec, formatShare } from './mixFormat'
 import { PianoRoll } from './PianoRoll'
-import { PlayKeys } from './PlayKeys'
+import { MIDDLE_C, PlayKeys, type PlayKeysState } from './PlayKeys'
 import { Slider } from './Slider'
 import { StepGrid } from './StepGrid'
 import type { Pen } from './usePianoRoll'
@@ -39,6 +39,11 @@ const PRESET_NAMES: Record<Preset, string> = {
 export function NotesPanel({ studio, state }: { studio: Studio; state: StudioState }) {
   const [pen, setPen] = useState<Pen>({ grid: 0.25, lengthBeats: 0.5, velocity: NORMAL })
   const changePen = useCallback((change: Partial<Pen>) => setPen((before) => ({ ...before, ...change })), [])
+  const [playKeys, setPlayKeys] = useState<PlayKeysState>({ isOn: false, lowest: MIDDLE_C })
+  const changePlayKeys = useCallback(
+    (change: Partial<PlayKeysState>) => setPlayKeys((before) => ({ ...before, ...change })),
+    [],
+  )
   const track = state.project.tracks.find(({ id }) => id === state.selectedTrackId)
   if (!track?.instrument) {
     return (
@@ -87,9 +92,16 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
           </label>
         )}
         <SoundSettings studio={studio} trackId={track.id} instrument={track.instrument} disabled={disabled} />
-        {/* A synth has it beside the notes, where there is room. */}
-        {track.instrument.type === 'drums' && (
-          <PlayKeys studio={studio} trackId={track.id} type="drums" disabled={state.isCalibrating} />
+        {/* A synth with notes has it beside them, where there is room. */}
+        {(track.instrument.type === 'drums' || !clip) && (
+          <PlayKeys
+            studio={studio}
+            trackId={track.id}
+            type={track.instrument.type}
+            keys={playKeys}
+            onKeys={changePlayKeys}
+            disabled={state.isCalibrating}
+          />
         )}
       </div>
       {clip && track.instrument.type === 'drums' && (
@@ -104,6 +116,8 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
           clip={clip}
           pen={pen}
           onPen={changePen}
+          playKeys={playKeys}
+          onPlayKeys={changePlayKeys}
           disabled={disabled}
         />
       )}

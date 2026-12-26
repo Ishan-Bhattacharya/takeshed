@@ -92,8 +92,9 @@ test('a live note sounds until let go, also with the song stopped', async () => 
   live.off('s', 60)
   const total = joined().length
   expect(total / RATE).toBeGreaterThan(2.3)
-  expect(joined()).toEqual([...sounds.tone(p.tracks[0]!.instrument as never, 60, total).slice(0, total)])
-  let at = 0
+  expect(joined()).toEqual([...sounds.tone(p.tracks[0]!.instrument as never, 60, 0, total)])
+  let at = ctx.sources[0]!.startedAt
+  expect(at).toBeCloseTo(0.01, 9)
   for (const source of ctx.sources) {
     expect(source.startedAt).toBeCloseTo(at, 9)
     at += source.samples.length / RATE
@@ -101,6 +102,38 @@ test('a live note sounds until let go, also with the song stopped', async () => 
   ctx.currentTime = 9
   await vi.advanceTimersByTimeAsync(1000)
   expect(joined().length).toBe(total)
+})
+
+test('a live note has no bump where its pieces meet, though computing it takes time', async () => {
+  vi.useFakeTimers()
+  ctx.state = 'running'
+  const slow = new Sounds(RATE)
+  const tone = slow.tone.bind(slow)
+  slow.tone = (...request) => {
+    ctx.currentTime += 0.008
+    return tone(...request)
+  }
+  const live = new LiveNotes(ctx as unknown as AudioContext, () => out, slow)
+  const lateBy: number[] = []
+  const createSource = ctx.createBufferSource.bind(ctx)
+  ctx.createBufferSource = () => {
+    const source = createSource()
+    const start = source.start
+    source.start = function (at, offset) {
+      lateBy.push(ctx.currentTime - at)
+      start.call(this, at, offset)
+    }
+    return source
+  }
+  live.on(p.tracks[0]!, 60)
+  for (let i = 0; i < 10; i++) {
+    ctx.currentTime += 0.1
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  // The browser starts a late piece now instead, on top of the next one.
+  expect(lateBy.length).toBeGreaterThan(2)
+  expect(Math.max(...lateBy)).toBeLessThan(0)
+  live.allOff()
 })
 
 test('a live note let go before the audio starts stays silent', async () => {
