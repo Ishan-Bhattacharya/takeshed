@@ -1,0 +1,21 @@
+name: Something is wrong
+description: Report a bug
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Browser and system
+      placeholder: Firefox 162 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Anything else?
+      description: >-
+        Screenshots, or messages the page showed. A project saved as a file can help, but it contains your recordings,
+        and everyone can download what you attach.

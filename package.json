@@ -1,8 +1,10 @@
 {
   "name": "tapeyard",
   "private": true,
-  "license": "MIT",
   "version": "0.1.0",
+  "description": "A music studio that runs in your browser",
+  "keywords": ["music", "audio", "recording", "daw", "web-audio", "drum-machine", "synth"],
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -11,7 +13,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "screenshots": "node tests/screenshots.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",
