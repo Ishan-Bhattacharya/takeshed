@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { BLANK, button, importFiles, listen, loudest, position, storedFiles, tone, toneWav } from './helpers'
+import { BLANK, button, debuggerFor, importFiles, listen, loudest, position, storedFiles, tone, toneWav } from './helpers'
 
 /** Leaves behind exactly what stage 1 stored: the original file, and the project in database version 1. */
 async function seedStage1(page: Page, original: Buffer, options: { halfConverted?: boolean } = {}) {
@@ -129,7 +129,7 @@ test('an original that cannot be converted is kept', async ({ page }) => {
 test('an import that runs out of space says so and leaves no partial file', async ({ page }) => {
   await page.goto('/')
   await expect(button(page, 'Play')).toBeVisible()
-  const cdp = await page.context().newCDPSession(page)
+  const cdp = await debuggerFor(page)
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(page.url()).origin, quotaSize: 2_000_000 })
   await importFiles(page, [tone('long.wav', 20)])
   await expect(page.getByRole('alert')).toContainText("Couldn't store long.wav")
@@ -141,7 +141,7 @@ test('saving recovers after the database connection closes', async ({ page }) =>
   await page.goto('/')
   await page.getByLabel('Project name').fill('Before')
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  const cdp = await page.context().newCDPSession(page)
+  const cdp = await debuggerFor(page)
   await cdp.send('Storage.clearDataForOrigin', { origin: new URL(page.url()).origin, storageTypes: 'indexeddb' })
   await page.getByLabel('Project name').fill('After')
   await page.waitForTimeout(700)

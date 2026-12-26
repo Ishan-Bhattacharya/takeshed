@@ -1,6 +1,7 @@
 import { dbToGain, isAudible, type TrackMix } from '../model/mix'
 import type { Id, Project, Track } from '../model/project'
 import { beatsToSec } from '../model/time'
+import { CUTS_COMPRESSOR_TAIL, LOOP_EXTRA_FRAMES } from './quirks'
 import { reverbImpulse } from './reverb'
 
 /** The browser's compressor holds its sound back by this much, so every track is, to stay together. */
@@ -8,8 +9,6 @@ export const MIXER_DELAY_SEC = 0.006
 const LOW_HZ = 120
 const HIGH_HZ = 8000
 const MAX_ECHO_SEC = 1.5
-/** Chromium adds this much to every trip round a feedback loop. */
-const LOOP_EXTRA_FRAMES = 128
 /** Settings glide to a new value at this rate. */
 const GLIDE_SEC = 0.01
 /** A new effect hears this much sound before it is faded in. A compressor needs the most time to settle. */
@@ -22,6 +21,8 @@ const GLIDE_RATES = 10
 const CLEAN_UP_MS = 200
 const METER_FRAMES = 2048
 const SILENCE = 0.001
+/** Far below hearing, but enough to count as sound. */
+const KEEP_AWAKE_LEVEL = 1e-9
 
 /** One version of an effect. Its fader is what lets it replace another without a click. */
 interface Unit {
@@ -314,10 +315,21 @@ export class Mixer {
   }
 
   private createCompressor({ compressor }: TrackMix) {
-    const node = new DynamicsCompressorNode(this.ctx, { threshold: compressor.thresholdDb, ratio: compressor.ratio })
+    const node = new DynamicsCompressorNode(this.ctx, {
+      threshold: compressor.thresholdDb,
+      ratio: compressor.ratio,
+      // Always stereo, because Firefox starts it afresh whenever that changes.
+      channelCount: 2,
+      channelCountMode: 'explicit',
+    })
     const update = (mix: TrackMix) => {
       this.glide(node.threshold, mix.compressor.thresholdDb)
       this.glide(node.ratio, mix.compressor.ratio)
+    }
+    if (CUTS_COMPRESSOR_TAIL) {
+      const awake = new ConstantSourceNode(this.ctx, { offset: KEEP_AWAKE_LEVEL })
+      awake.connect(node)
+      awake.start()
     }
     return { first: node, last: node, update }
   }

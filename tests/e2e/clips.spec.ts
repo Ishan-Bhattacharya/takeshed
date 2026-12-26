@@ -157,7 +157,8 @@ test('a drag ends if the button was released where the page could not see it', a
 
 test('dragging to the edge scrolls', async ({ page }) => {
   await openWith(page, ['a', 2])
-  await grab(page, clipBox(page, 'a'), 80, 1070)
+  const { x } = (await clipBox(page, 'a').boundingBox())!
+  await grab(page, clipBox(page, 'a'), 80, page.viewportSize()!.width - 5 - 80 - x)
   await expect.poll(() => page.locator('.board').evaluate((e) => e.scrollLeft)).toBeGreaterThan(400)
   await page.mouse.up()
   expect((await clips(page))[0]!.start).toBeGreaterThan(34)

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { MasterMix, TrackMixChange } from '../../src/model/mix'
-import { BLANK } from './helpers'
+import { BLANK, needsPause } from './helpers'
 
 const RATE = 48_000
 const DELAY = 288
@@ -18,6 +18,8 @@ interface Scene {
   mixes?: TrackMixChange[]
   master?: Partial<MasterMix>
   sec?: number
+  /** The sound stops straight after its click. */
+  endAtClick?: boolean
   /** Applied when this much has been rendered. */
   then?: { atSec: number; mixes?: TrackMixChange[]; master?: Partial<MasterMix>; bpm?: number; removeFirst?: boolean }
 }
@@ -65,6 +67,7 @@ async function render(page: Page, scene: Scene): Promise<{ left: number[]; right
         source.buffer = buffer
         source.connect(mixer.input(`t${t}`))
         source.start()
+        if (scene.endAtClick) source.stop(4801 / rate)
       })
       const { then } = scene
       if (then) {
@@ -163,7 +166,7 @@ test('a compressor evens out loud and quiet, and stays in time', async ({ page }
   expect(peakAt(both.right)).toBe(4800 + DELAY)
 })
 
-test('echoes land on the beat and fade, and muting silences them', async ({ page }) => {
+test('echoes land on the beat and fade', async ({ page }) => {
   const echo = { on: true, beats: 0.5, feedback: 0.35, level: 0.5 } as const
   const { left } = await render(page, { sources: [{ shape: 'click', level: 1 }], mixes: [{ echo }] })
   const first = 4800 + DELAY
@@ -172,6 +175,23 @@ test('echoes land on the beat and fade, and muting silences them', async ({ page
   expect(at(1)).toBeCloseTo(0.5, 3)
   expect(at(2)).toBeCloseTo(0.175, 3)
   expect(at(3)).toBeCloseTo(0.06125, 3)
+})
+
+test('a compressor keeps the last of a sound', async ({ page }) => {
+  // The click is held back by 6 ms, and nothing follows it.
+  const { left } = await render(page, {
+    sources: [{ shape: 'click', level: 1 }],
+    mixes: [{ compressor: { on: true, thresholdDb: 0, ratio: 1 } }],
+    sec: (4800 + 1) / RATE + 0.05,
+    endAtClick: true,
+  })
+  expect(peakAt(left)).toBe(4800 + DELAY)
+  expect(peak(left)).toBeGreaterThan(0.2)
+})
+
+test('muting silences echoes', async ({ page }) => {
+  needsPause()
+  const echo = { on: true, beats: 0.5, feedback: 0.35, level: 0.5 } as const
   const cut = await render(page, {
     sources: [{ shape: 'click', level: 1 }],
     mixes: [{ echo }],
@@ -191,6 +211,7 @@ test('reverb lasts about as long as asked, and is the same every time', async ({
 })
 
 test('changing any setting while it plays makes no jump', async ({ page }) => {
+  needsPause()
   test.slow()
   const busy: TrackMixChange = {
     eq: { lowDb: 3 },
@@ -247,6 +268,7 @@ test('the tail covers echoes and reverb', async ({ page }) => {
 })
 
 test('a change glides only what changed, and the glide ends', async ({ page }) => {
+  needsPause()
   await page.goto(BLANK)
   const { glides, endings } = await page.evaluate(async () => {
     const paths = ['/src/engine/mixer.ts', '/src/model/commands.ts', '/src/model/project.ts']
@@ -287,6 +309,7 @@ test('a change glides only what changed, and the glide ends', async ({ page }) =
 })
 
 test('several quick changes to an effect never silence the track', async ({ page }) => {
+  needsPause()
   await page.goto(BLANK)
   const quietest = await page.evaluate(async () => {
     const paths = ['/src/engine/mixer.ts', '/src/model/commands.ts', '/src/model/project.ts']

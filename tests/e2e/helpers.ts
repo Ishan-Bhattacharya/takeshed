@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { test, type LaunchOptions, type Page } from '@playwright/test'
 
 export const BLANK = '/tests/e2e/blank.html'
 
@@ -48,7 +48,11 @@ export const storedFiles = (page: Page, folder: 'pcm' | 'peaks' | 'assets' = 'pc
   page.evaluate(async (name) => {
     const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
     const files: Record<string, number> = {}
-    for await (const [id, handle] of directory.entries()) files[id] = (await (handle as FileSystemFileHandle).getFile()).size
+    for await (const [id, handle] of directory.entries()) {
+      // One may be deleted just now.
+      const file = await (handle as FileSystemFileHandle).getFile().catch(() => null)
+      if (file) files[id] = file.size
+    }
     return files
   }, folder)
 
@@ -73,6 +77,30 @@ export const fakeMicrophone = (answer: 'allow' | 'deny' = 'allow') => ({
     '--autoplay-policy=no-user-gesture-required',
   ],
 })
+
+const FIREFOX_MICROPHONE: LaunchOptions = {
+  firefoxUserPrefs: {
+    'media.navigator.streams.fake': true,
+    'media.navigator.permission.disabled': true,
+    'media.autoplay.default': 0,
+  },
+}
+
+/** For test.use: each browser's own simulated microphone. */
+export const withMicrophone = {
+  launchOptions: async ({ browserName }: { browserName: string }, use: (options: LaunchOptions) => Promise<void>) =>
+    use(browserName === 'firefox' ? FIREFOX_MICROPHONE : fakeMicrophone()),
+}
+
+/** Chromium's debugging tools, for things a page can't do to itself. Skips the test in other browsers. */
+export function debuggerFor(page: Page) {
+  const browser = page.context().browser()?.browserType().name()
+  test.skip(browser !== 'chromium', 'Only Chromium can simulate this')
+  return page.context().newCDPSession(page)
+}
+
+/** Firefox can't pause an offline render, which is how these tests change something halfway. */
+export const needsPause = () => test.skip(test.info().project.name === 'firefox', 'Firefox cannot pause an offline render')
 
 /** The clips on the timeline, as opposed to the choices in a menu, which are options too. */
 export const clipOptions = (page: Page) => page.getByRole('listbox', { name: 'Clips' }).getByRole('option')

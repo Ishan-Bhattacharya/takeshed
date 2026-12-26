@@ -37,6 +37,7 @@ import { forget, isProjectFile, OpenFileError, openProjectFile, PROJECT_FILE, sa
 import { createRecorder, microphoneMessage, recoverTakes, type RecordingState } from './recording'
 import { loadSettings, saveSettings, type Drawer } from './settings'
 import { storeAudio } from './storeAudio'
+import { canKeepFiles } from './support'
 
 const LOCK_WAIT_MS = 1000
 /** One or two can happen to anyone, and may not even be heard. */
@@ -48,7 +49,7 @@ const DROPOUT_MESSAGES = {
 }
 
 export interface StudioState {
-  phase: 'loading' | 'ready' | 'locked' | 'blocked'
+  phase: 'loading' | 'ready' | 'locked' | 'blocked' | 'noStorage'
   /** Why the project could not be opened, when phase is 'blocked'. */
   blockedReason: string
   project: Project
@@ -278,6 +279,7 @@ export function createStudio() {
 
   async function open(): Promise<void> {
     if (!(await claimProject())) return update({ phase: 'locked' })
+    if (!(await canKeepFiles(store))) return update({ phase: 'noStorage' })
     let project: Project
     let messages: string[]
     try {
@@ -521,7 +523,8 @@ export function createStudio() {
       return openInput()
     },
     latencySec: (microphone) =>
-      state.latencySec ?? ctx.baseLatency + ctx.outputLatency + microphone.reportedLatencySec,
+      // Not every browser reports all of these.
+      state.latencySec ?? (ctx.baseLatency || 0) + (ctx.outputLatency || 0) + microphone.reportedLatencySec,
     getProject: () => state.project,
     getArmedTrack: () => state.armedTrackId,
     dispatch: apply,

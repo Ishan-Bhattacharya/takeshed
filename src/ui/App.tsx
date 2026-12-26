@@ -8,6 +8,7 @@ import { InputStrip } from './InputStrip'
 import { isTyping } from './isTyping'
 import { MixerPanel } from './MixerPanel'
 import { NotesPanel } from './NotesPanel'
+import { Notice } from './Notice'
 import { ProjectsDialog } from './ProjectsDialog'
 import { Timeline } from './Timeline'
 import { TrackHeads } from './TrackHeads'
@@ -78,6 +79,14 @@ export function App() {
     return (
       <Notice title="This project is open in another tab">
         Close the other tab, then reload this one. Only one tab can edit at a time, so your work can't be overwritten.
+      </Notice>
+    )
+  }
+  if (state.phase === 'noStorage') {
+    return (
+      <Notice title="Tapeyard can't keep your work here">
+        Your browser won't let this page store files. That can happen in a private window, or when the disk is full. Try an
+        ordinary window of a recent Chrome, Edge or Firefox.
       </Notice>
     )
   }
@@ -165,14 +174,5 @@ export function App() {
         }}
       />
     </div>
-  )
-}
-
-function Notice({ title, children }: { title: string; children?: React.ReactNode }) {
-  return (
-    <main className="notice">
-      <h1>{title}</h1>
-      {children && <div>{children}</div>}
-    </main>
   )
 }

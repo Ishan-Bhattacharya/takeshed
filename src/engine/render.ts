@@ -10,6 +10,8 @@ import { StreamPlayer, type ReadAudio } from './streamPlayer'
 
 export const RENDER_RATE = 48_000
 const PAUSE_EVERY_SEC = 2
+/** How often to look at a render that can't pause. */
+const WATCH_MS = 100
 /** Notes are ready until well past the next pause. Every piece waiting to play costs time. */
 const NOTES_AHEAD_SEC = PAUSE_EVERY_SEC * 1.5
 /** Silence before the song, cut off again. A new compressor starts half closed, and would dull the first note. */
@@ -134,9 +136,21 @@ function renderPart(
       notes.setProject(project)
       notes.prepare(0, canPause() ? NOTES_AHEAD_SEC : lengthSec)
       notes.start(SETTLE_SEC)
-      await player.pump(canPause() ? undefined : lengthSec)
+      await player.pump(canPause() ? undefined : lengthSec + SETTLE_SEC)
       signal.throwIfAborted()
-      if (canPause()) {
+      // The browser keeps a render that never finishes, so an abandoned one runs on, with nothing to do.
+      const abandon = () => {
+        player.stop()
+        notes.stop()
+        out.disconnect()
+      }
+      let watching: ReturnType<typeof setInterval> | undefined
+      if (!canPause()) {
+        signal.addEventListener('abort', abandon, { once: true })
+        watching = setInterval(() => {
+          if (!signal.aborted) onProgress(Math.min(1, ctx.currentTime / (lengthSec + SETTLE_SEC)))
+        }, WATCH_MS)
+      } else {
         for (let at = PAUSE_EVERY_SEC; at < lengthSec; at += PAUSE_EVERY_SEC) {
           void ctx.suspend(at).then(async () => {
             try {
@@ -148,17 +162,12 @@ function renderPart(
             } catch (error) {
               reject(error)
             }
-            // The browser keeps a render that never finishes, so an abandoned one runs on, with nothing to do.
-            if (signal.aborted) {
-              player.stop()
-              notes.stop()
-              out.disconnect()
-            }
+            if (signal.aborted) abandon()
             await ctx.resume()
           })
         }
       }
-      const mix = await ctx.startRendering()
+      const mix = await ctx.startRendering().finally(() => clearInterval(watching))
       onProgress(1)
       const side = (channel: number) => mix.getChannelData(channel).subarray(skipFrames)
       resolve([side(0), side(1)])

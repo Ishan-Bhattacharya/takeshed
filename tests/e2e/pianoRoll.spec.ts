@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { NoteClip } from '../../src/model/notes'
-import { addTrack, button, clipOptions, fakeMicrophone, forgetTape, heard, tapeOutput } from './helpers'
+import { addTrack, button, clipOptions, forgetTape, heard, tapeOutput, withMicrophone } from './helpers'
 
-test.use({ launchOptions: fakeMicrophone() })
+test.use(withMicrophone)
 
 const STUDIO = '/src/app/useStudio.ts'
 type StudioModule = typeof import('../../src/app/useStudio')
@@ -307,6 +307,8 @@ test('keys pressed during a drag change nothing more', async ({ page }) => {
   await page.mouse.down()
   await page.mouse.move(...(await at(page, 62, 1.5)), { steps: 4 })
   for (const key of ['ArrowUp', 'Delete', ']', 'Enter']) await page.keyboard.press(key)
+  // Time for the browser to scroll, if it is going to.
+  await page.waitForTimeout(400)
   await page.mouse.up()
   expect(await notes(page)).toEqual([[62, 1, 1]])
 })

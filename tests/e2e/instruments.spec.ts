@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { NoteClip } from '../../src/model/notes'
-import { addTrack, button, clipOptions, fakeMicrophone, importFiles, position, tone } from './helpers'
+import { addTrack, button, clipOptions, importFiles, position, tone, withMicrophone } from './helpers'
 
-test.use({ launchOptions: fakeMicrophone() })
+test.use(withMicrophone)
 
 const STUDIO = '/src/app/useStudio.ts'
 type StudioModule = typeof import('../../src/app/useStudio')

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { BLANK, button, fakeMicrophone, importFiles, listen, loudest, storedFiles, tone } from './helpers'
+import { BLANK, button, importFiles, listen, loudest, storedFiles, tone, withMicrophone } from './helpers'
 
-test.use({ launchOptions: fakeMicrophone() })
+test.use(withMicrophone)
 
 const saved = (page: Page) => expect(page.getByText('Saved', { exact: true })).toBeVisible()
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Projects' })

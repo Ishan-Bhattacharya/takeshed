@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import type { AudioClip } from '../../src/model/project'
-import { addTrack, beats, button, clipOptions, fakeMicrophone, importFiles, storedFiles } from './helpers'
+import { addTrack, beats, button, clipOptions, debuggerFor, fakeMicrophone, importFiles, storedFiles, withMicrophone } from './helpers'
 
-test.use({ launchOptions: fakeMicrophone() })
+test.use(withMicrophone)
 
 type StudioModule = typeof import('../../src/app/useStudio')
 const STUDIO = '/src/app/useStudio.ts'
@@ -44,6 +44,11 @@ const loopBack = (page: Page, delaySec: number) =>
         super(options)
         const delay = this.createDelay(1)
         delay.delayTime.value = delaySec
+        // A microphone always gives something, if only noise far below hearing. Firefox passes on nothing at all otherwise.
+        const noise = this.createConstantSource()
+        noise.offset.value = 1e-9
+        connect.call(noise, delay)
+        noise.start()
         loops.set(this, delay)
       }
       override createMediaStreamSource() {
@@ -313,7 +318,7 @@ test('the level meter is empty once a take ends', async ({ page }) => {
 test('low storage is mentioned before recording', async ({ page }) => {
   await page.goto('/')
   await expect(record(page)).toBeVisible()
-  const cdp = await page.context().newCDPSession(page)
+  const cdp = await debuggerFor(page)
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(page.url()).origin, quotaSize: 30_000_000 })
   await record(page).click()
   await expect(page.getByRole('alert')).toContainText('less than 10 minutes')
@@ -327,7 +332,7 @@ test('says when the chosen microphone is missing, and names the one in use', asy
   await page.goto('/')
   await record(page).click()
   await expect(page.getByRole('alert')).toContainText("Your chosen microphone isn't connected")
-  await expect(page.locator('.strip')).toContainText(/Fake/)
+  await expect(page.locator('.strip')).toContainText(/Fake|Default Audio Device/)
 })
 
 test('a take removed after a failed save does not come back', async ({ page }) => {

@@ -182,6 +182,8 @@ export function createPcmStore(): PcmStore {
     },
 
     async savePeaks(id, peaks) {
+      // Older Safari can't write whole files safely. It works the waveform out again each time instead.
+      if (!('createWritable' in FileSystemFileHandle.prototype)) return
       const file = await (await directory(PEAKS)).getFileHandle(id, { create: true })
       const writable = await file.createWritable()
       // Nothing replaces the file until close(), so it is either complete or absent.

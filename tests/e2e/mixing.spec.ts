@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { addTrack, button, clipOptions, fakeMicrophone, importFiles, tone } from './helpers'
+import { addTrack, button, clipOptions, importFiles, tone, withMicrophone } from './helpers'
 
-test.use({ launchOptions: fakeMicrophone(), viewport: { width: 1280, height: 800 } })
+test.use({ ...withMicrophone, viewport: { width: 1280, height: 800 } })
 
 type StudioModule = typeof import('../../src/app/useStudio')
 const STUDIO = '/src/app/useStudio.ts'

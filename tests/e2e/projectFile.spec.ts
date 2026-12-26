@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { addTrack, button, importFiles, storedFiles, tone } from './helpers'
+import { addTrack, button, debuggerFor, importFiles, storedFiles, tone } from './helpers'
 
 const saved = (page: Page) => expect(page.getByText('Saved', { exact: true })).toBeVisible()
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Projects' })
@@ -89,7 +89,7 @@ test('without enough space, nothing is left behind', async ({ page }) => {
   await song(page)
   const { bytes } = await saveFile(page)
   const before = await storedFiles(page)
-  const cdp = await page.context().newCDPSession(page)
+  const cdp = await debuggerFor(page)
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(page.url()).origin, quotaSize: 700_000 })
   await openFile(page, bytes)
   await expect(page.getByRole('alert')).toContainText("isn't enough storage space")

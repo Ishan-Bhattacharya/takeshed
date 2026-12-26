@@ -96,8 +96,9 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
       event.stopPropagation()
       return setSelected(new Set())
     }
-    // A drag in progress has the notes for now.
-    if (disabled || isDragging) return
+    // A drag in progress has the notes for now. Scrolling would move them under the pointer.
+    if (isDragging) return event.preventDefault()
+    if (disabled) return
 
     if (longer) {
       if (!hasSelection) return
@@ -190,7 +191,8 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
           <span className="roll-help">Click to add a note, double-click to remove it. Shift+drag selects several.</span>
         )}
       </div>
-      <div className="roll-scroll" ref={scroller}>
+      {/* Some browsers stop at anything that scrolls when tabbing. The notes inside do that job. */}
+      <div className="roll-scroll" ref={scroller} tabIndex={-1}>
         <PianoKeys studio={studio} trackId={track.id} disabled={disabled} />
         <div
           ref={surface}

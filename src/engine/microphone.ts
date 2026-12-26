@@ -51,7 +51,8 @@ function loadCapture(ctx: AudioContext): Promise<void> {
 }
 
 function reasonFor(error: unknown): MicrophoneError['reason'] {
-  switch (error instanceof DOMException ? error.name : '') {
+  // Not always a DOMException: Firefox has a type of its own for a missing device.
+  switch (error instanceof Error ? error.name : '') {
     case 'NotAllowedError':
     case 'SecurityError':
       return 'denied'
@@ -132,7 +133,8 @@ function connect(ctx: AudioContext, stream: MediaStream, track: MediaStreamTrack
     isSubstitute,
     reportedLatencySec: settings.latency ?? 0,
     onLevel: (listener) => void (onLevel = listener),
-    onEnded: (listener) => track.addEventListener('ended', listener),
+    // Firefox doesn't pass this on to listeners added in the usual way.
+    onEnded: (listener) => void (track.onended = listener),
     record: (sink) =>
       new Promise((resolve) => {
         onFirst = resolve

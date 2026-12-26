@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test } from '@playwright/test'
+import { debuggerFor } from './helpers'
 
 const BLANK = '/tests/e2e/blank.html'
 const STORE = '/src/storage/pcmStore.ts'
@@ -78,7 +79,7 @@ test('keepOnly and remove delete audio and waveforms', async ({ page }) => {
 
 test('a full disk rejects, reports, and keeps what fitted', async ({ page }) => {
   await page.goto(BLANK)
-  const cdp = await page.context().newCDPSession(page)
+  const cdp = await debuggerFor(page)
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(page.url()).origin, quotaSize: 4_000_000 })
   const result = await page.evaluate(async (path) => {
     const store = ((await import(/* @vite-ignore */ path)) as StoreModule).createPcmStore()
@@ -100,7 +101,7 @@ test('a full disk rejects, reports, and keeps what fitted', async ({ page }) => 
 
 test('knows whether there is room, and leaves nothing behind', async ({ page }) => {
   await page.goto(BLANK)
-  const cdp = await page.context().newCDPSession(page)
+  const cdp = await debuggerFor(page)
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: new URL(page.url()).origin, quotaSize: 4_000_000 })
   const result = await page.evaluate(async (path) => {
     const store = ((await import(/* @vite-ignore */ path)) as StoreModule).createPcmStore()

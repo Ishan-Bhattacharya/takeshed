@@ -3,9 +3,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { defaultTrackMix, type TrackMixChange } from '../../src/model/mix'
 import type { Instrument, Note } from '../../src/model/notes'
 import type { AudioClip, Project, Track } from '../../src/model/project'
-import { BLANK, button, clipOptions, fakeMicrophone, importFiles, tone } from './helpers'
+import { BLANK, button, clipOptions, debuggerFor, importFiles, tone, withMicrophone } from './helpers'
 
-test.use({ launchOptions: fakeMicrophone() })
+test.use(withMicrophone)
 
 interface Song {
   /** A click (one full-scale sample) at the start of each clip, or two tones. */
@@ -139,6 +139,8 @@ const run = (page: Page, song: Song) =>
     await new Promise((resolve) => setTimeout(resolve, 600))
     await transport.play()
     const first = Math.round(transport.startedAtSec * 48_000)
+    // Firefox starts sounds only once the page is idle, and preparing an export would hold them up.
+    await new Promise((resolve) => setTimeout(resolve, 100))
     const rendered = await renderMix(project, read, { signal: new AbortController().signal, onProgress: () => {} })
     const length = rendered[0].length
     while ((blocks.at(-1)?.at ?? 0) < first + length + 128) await new Promise((resolve) => setTimeout(resolve, 100))
@@ -192,6 +194,11 @@ test('the file matches playback, with every effect on', async ({ page }) => {
   if ('failed' in result) throw new Error(result.failed)
   expect(result.playedPeak).toBeGreaterThan(0.1)
   expect(result.differenceDb).toBeLessThan(-60)
+})
+
+test('a browser that cannot pause a render still includes the very end', async ({ page }) => {
+  const result = await run(page, { sound: 'click', clips: [[0, 7].map((beat) => ({ beat, sec: 0.1 }))], noSuspend: true })
+  expect(result).toMatchObject({ clicks: [0, 3.5 * 44_100] })
 })
 
 test('mutes and solos apply, and the file leaves room for echoes', async ({ page }) => {
@@ -248,7 +255,7 @@ test('a cancelled or failed export gives its memory back', async ({ page }) => {
   const clips = [0, 1, 2].map(() => [{ beat: 0, sec: 60 }])
   for (let i = 0; i < 3; i++) await run(page, { sound: 'tones', clips, abortAt: 0.4 })
   await run(page, { sound: 'tones', clips, broken: { how: 'throws', afterFrames: 30 * 48_000 } })
-  const session = await page.context().newCDPSession(page)
+  const session = await debuggerFor(page)
   const alive = async () => {
     await session.send('HeapProfiler.collectGarbage')
     return page.evaluate(() => (window as unknown as { refs: WeakRef<object>[] }).refs.filter((ref) => ref.deref()).length)

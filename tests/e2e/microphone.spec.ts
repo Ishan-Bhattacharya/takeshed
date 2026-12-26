@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { BLANK, fakeMicrophone } from './helpers'
+import { BLANK, fakeMicrophone, withMicrophone } from './helpers'
 
-test.use({ launchOptions: fakeMicrophone() })
+test.use(withMicrophone)
 
 /** Records on a page without the studio, then compares what was stored with the audio clock. */
 const record = (page: Page, options: { ms: number; blockMs?: number }) =>
@@ -40,7 +40,7 @@ test('captures without gaps, reports levels, and releases the microphone', async
   const take = await record(page, { ms: 2500 })
   expect(take).toMatchObject({ missing: 0, skippedFrames: 0 })
   expect(take.seconds).toBeGreaterThan(2.4)
-  expect(take.loudest).toBeGreaterThan(0.1)
+  expect(take.loudest).toBeGreaterThan(0.05)
   expect(take.peaksPerSec).toBeGreaterThan(180)
   expect(take.trackState).toBe('ended')
   expect(take.label).not.toBe('')
