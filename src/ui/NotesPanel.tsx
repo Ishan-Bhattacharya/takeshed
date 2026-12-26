@@ -1,7 +1,9 @@
+import { useCallback, useState } from 'react'
 import type { Studio, StudioState } from '../app/studio'
 import {
   defaultInstrument,
   KITS,
+  NORMAL,
   PATTERN_BARS,
   PRESET_RELEASE_SEC,
   PRESETS,
@@ -16,8 +18,10 @@ import {
 import { isNoteClip, type Id, type Track } from '../model/project'
 import { secToBeats } from '../model/time'
 import { formatSec, formatShare } from './mixFormat'
+import { PianoRoll } from './PianoRoll'
 import { Slider } from './Slider'
 import { StepGrid } from './StepGrid'
+import type { Pen } from './usePianoRoll'
 
 /** A step grid for more would be tedious to page through. */
 const MOST_DRUM_BARS = 4
@@ -32,6 +36,8 @@ const PRESET_NAMES: Record<Preset, string> = {
 }
 
 export function NotesPanel({ studio, state }: { studio: Studio; state: StudioState }) {
+  const [pen, setPen] = useState<Pen>({ grid: 0.25, lengthBeats: 0.5, velocity: NORMAL })
+  const changePen = useCallback((change: Partial<Pen>) => setPen((before) => ({ ...before, ...change })), [])
   const track = state.project.tracks.find(({ id }) => id === state.selectedTrackId)
   if (!track?.instrument) {
     return (
@@ -77,6 +83,18 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
       </div>
       {clip && track.instrument.type === 'drums' && (
         <StepGrid key={clip.id} studio={studio} state={state} track={track} clip={clip} disabled={disabled} />
+      )}
+      {clip && track.instrument.type === 'synth' && (
+        <PianoRoll
+          key={clip.id}
+          studio={studio}
+          state={state}
+          track={track}
+          clip={clip}
+          pen={pen}
+          onPen={changePen}
+          disabled={disabled}
+        />
       )}
       {!clip && <p>This track has no clips. Press New clip, or double-click its lane.</p>}
     </section>

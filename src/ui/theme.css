@@ -834,7 +834,8 @@ button:disabled {
   white-space: nowrap;
 }
 .notes-bar button,
-.notes-bar select {
+.notes-bar select,
+.roll-bar select {
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--line-strong);
@@ -844,19 +845,23 @@ button:disabled {
   font: inherit;
   white-space: nowrap;
 }
-.notes-bar label {
+.notes-bar label,
+.roll-bar label {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--muted);
 }
-.notes-bar .slider {
+.notes-bar .slider,
+.roll-bar .slider {
   flex: 0 1 200px;
 }
-.notes-bar .slider > span:first-child {
+.notes-bar .slider > span:first-child,
+.roll-bar .slider > span:first-child {
   color: var(--muted);
 }
-.notes-bar .slider .value {
+.notes-bar .slider .value,
+.roll-bar .slider .value {
   width: 44px;
 }
 
@@ -953,4 +958,149 @@ button:disabled {
 }
 .step-grid[aria-disabled='true'] {
   opacity: 0.45;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.roll {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.roll-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  height: 38px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.roll-help {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roll-scroll {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line-strong);
+  /* Keeps notes brought into view clear of the piano. */
+  scroll-padding-left: 56px;
+}
+.piano {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  width: 56px;
+  border-right: 1px solid var(--ink);
+  background: var(--card);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.piano div {
+  padding-right: 5px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  line-height: 13px;
+  text-align: right;
+}
+.piano .sharp {
+  width: 34px;
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.piano div:active {
+  background: var(--line-strong);
+}
+.roll-notes {
+  position: relative;
+  flex: 1;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  background:
+    linear-gradient(to right, var(--line-strong) 2px, transparent 2px) 0 0 / calc(400% / var(--beats)) 100%,
+    linear-gradient(to right, var(--line-strong) 1px, transparent 1px) 0 0 / calc(100% / var(--beats)) 100%,
+    linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / calc(100% / var(--grid)) 100%,
+    /* The rows of the black keys, from C downwards, with a line under each C. */
+    linear-gradient(
+        to bottom,
+        transparent calc(var(--row) - 1px), var(--line-strong) 0 var(--row),
+        transparent 0 calc(2 * var(--row)), var(--paper) 0 calc(3 * var(--row)),
+        transparent 0 calc(4 * var(--row)), var(--paper) 0 calc(5 * var(--row)),
+        transparent 0 calc(6 * var(--row)), var(--paper) 0 calc(7 * var(--row)),
+        transparent 0 calc(9 * var(--row)), var(--paper) 0 calc(10 * var(--row)),
+        transparent 0 calc(11 * var(--row)), var(--paper) 0
+      )
+      0 0 / 100% calc(12 * var(--row));
+}
+.roll-notes:focus-visible {
+  outline-offset: -2px;
+}
+.note {
+  position: absolute;
+  height: 13px;
+  min-width: 4px;
+  border: 1px solid var(--card);
+  border-radius: 3px;
+  /* Quieter notes are paler. */
+  background: color-mix(in srgb, var(--track) calc(35% + 65% * var(--loudness)), var(--card));
+  cursor: grab;
+  scroll-margin: 28px;
+}
+.note[aria-selected='true'] {
+  z-index: 1;
+  border: 2px solid var(--ink);
+}
+.note [data-part='end'] {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(8px, 33%);
+  cursor: ew-resize;
+}
+.roll-cursor,
+.roll-box,
+.roll-playhead {
+  position: absolute;
+  pointer-events: none;
+}
+.roll-cursor {
+  display: none;
+  height: 13px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  scroll-margin: 28px;
+}
+.roll-notes:focus-visible .roll-cursor {
+  display: block;
+}
+.roll-box {
+  z-index: 2;
+  border: 1px solid var(--ink);
+  background: rgb(36 31 26 / 0.12);
+}
+.roll-playhead {
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--record);
 }
