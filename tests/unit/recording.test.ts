@@ -3,7 +3,8 @@ import { createRecorder, recoverTakes, takeClip, type RecorderDeps, type Recordi
 import { MicrophoneError, type Microphone } from '../../src/engine/microphone'
 import { applyCommand } from '../../src/model/commands'
 import { defaultTrackMix } from '../../src/model/mix'
-import { createProject, type Project } from '../../src/model/project'
+import { defaultInstrument } from '../../src/model/notes'
+import { createProject, createTrack, type AudioClip, type Project } from '../../src/model/project'
 import { upgradeProject } from '../../src/model/upgrade'
 import type { TakeNote } from '../../src/storage/takeJournal'
 
@@ -111,7 +112,7 @@ test('a take becomes a clip at the playhead on a new track, and is then no longe
   await recorder.toggle()
   expect(states).toEqual(['starting', 'counting', 'recording', 'finishing', 'off'])
   expect(project.tracks.map((t) => t.name)).toEqual(['Recording 1'])
-  const [clip] = project.tracks[0]!.clips
+  const [clip] = project.tracks[0]!.clips as AudioClip[]
   expect(clip).toMatchObject({ startBeat: 8, offsetSec: expect.closeTo(2.08, 6), durationSec: expect.closeTo(2.97, 6) })
   expect(project.assets[clip!.assetId]).toMatchObject({ channels: 1, name: 'Recording 1' })
   expect(deps.transport.play).toHaveBeenCalledWith({ countInBeats: 4, silentTrackId: project.tracks[0]!.id })
@@ -266,7 +267,7 @@ const note = (change: Partial<TakeNote> = {}): TakeNote => ({
 test('recovery puts a noted take back on its track, or on a new one', async () => {
   recordedSec = 5
   frames.set('take1', 5 * RATE)
-  const track = { id: 't1', name: 'Vocals', color: '#c8553d', mix: defaultTrackMix, clips: [] }
+  const track = { id: 't1', name: 'Vocals', color: '#c8553d', mix: defaultTrackMix, instrument: null, clips: [] }
   for (const [tracks, name] of [[[track], 'Vocals'], [[], 'Recording 1']] as const) {
     const result = await recoverTakes({ ...project, tracks: [...tracks] }, [note()], deps.store)
     expect(result.recovered).toEqual(['Recording 1'])
@@ -281,7 +282,7 @@ test('recovery puts a noted take back on its track, or on a new one', async () =
 test('a take noted by the previous version is recovered with neutral settings', async () => {
   recordedSec = 5
   frames.set('take1', 5 * RATE)
-  const { master: _, ...old } = { ...project, schemaVersion: 1 }
+  const { master: _, ...old } = { ...project, schemaVersion: 1 as const }
   const { project: recovered } = await recoverTakes(upgradeProject(old), [note()], deps.store)
   expect(recovered.tracks[0]!.mix).toEqual(defaultTrackMix)
 })
@@ -299,4 +300,18 @@ test('recovery skips takes already in the project, never started, or empty', asy
     expect(again.recovered).toEqual([])
     expect(again.project).toBe(from)
   }
+})
+
+test('an instrument track is never recorded on', async () => {
+  const track = createTrack({ id: 'd', name: 'Drums', color: '', instrument: defaultInstrument('drums') })
+  project = { ...project, tracks: [track] }
+  deps.getArmedTrack = () => 'd'
+  recordedSec = 5
+  const recorder = createRecorder(deps)
+  const done = recorder.toggle()
+  await vi.waitFor(() => expect(states).toContain('counting'))
+  await recorder.toggle()
+  await done
+  expect(project.tracks[0]).toBe(track)
+  expect(project.tracks[1]!.name).toBe('Recording 1')
 })

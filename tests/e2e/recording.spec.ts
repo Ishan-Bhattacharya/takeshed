@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { beats, button, clipOptions, fakeMicrophone, importFiles, storedFiles } from './helpers'
+import type { AudioClip } from '../../src/model/project'
+import { addTrack, beats, button, clipOptions, fakeMicrophone, importFiles, storedFiles } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
 
@@ -102,7 +103,7 @@ for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the 
     await expect(button(page, 'Remove Recording 1')).toBeVisible()
     const clip = await page.evaluate(
       async (path) =>
-        ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().getState().project.tracks[0]!.clips[0]!,
+        ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().getState().project.tracks[0]!.clips[0] as AudioClip,
       STUDIO,
     )
     expect(clip.offsetSec).toBeGreaterThan(1.9)
@@ -116,13 +117,22 @@ for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the 
   }
 })
 
-for (const music of ['the metronome', 'two tracks, one with a compressor']) test(`a take played along to ${music} lands on the beat`, async ({ page }) => {
+for (const music of ['the metronome', 'two tracks, one with a compressor', 'drums']) test(`a take played along to ${music} lands on the beat`, async ({ page }) => {
   await loopBack(page, 0.05)
   await page.goto('/')
   await expect(button(page, 'Play')).toBeVisible()
   expect(await calibrate(page)).toEqual({ ok: true, delaySec: expect.closeTo(0.05, 3) })
   if (music === 'the metronome') {
     await button(page, 'Metronome').click()
+  } else if (music === 'drums') {
+    await page.evaluate(async (path) => {
+      const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
+      const RIM = 7
+      const notes = [0, 1, 2, 3].map((beat) => ({ id: String(beat), pitch: RIM, beat, lengthBeats: 0.25, velocity: 1 }))
+      const clip = { id: 'c', startBeat: 0, lengthBeats: 16, offsetBeats: 0, pattern: { bars: 1 as const, notes } }
+      const mix = { volumeDb: 0, pan: 0, muted: false, soloed: false, eq: { lowDb: 0, midDb: 0, midHz: 1000, highDb: 0 }, compressor: { on: false, thresholdDb: -24, ratio: 4 }, echo: { on: false, beats: 0.5 as const, feedback: 0.35, level: 0.3 }, reverb: 0 }
+      studio.dispatch({ type: 'addEmptyTrack', track: { id: 'd', name: 'Drums', color: '#c8553d', mix, instrument: { type: 'drums', kit: 'dry' }, clips: [clip] } })
+    }, STUDIO)
   } else {
     await importFiles(page, [beats('beats.wav', 4), beats('more.wav', 4)])
     await expect(clipOptions(page)).toHaveCount(2)
@@ -137,7 +147,7 @@ for (const music of ['the metronome', 'two tracks, one with a compressor']) test
     async (paths) => {
       const studio = ((await import(/* @vite-ignore */ paths.studio)) as StudioModule).getStudio()
       const { createPcmStore } = (await import(/* @vite-ignore */ paths.store)) as typeof import('../../src/storage/pcmStore')
-      const clip = studio.getState().project.tracks.at(-1)!.clips[0]!
+      const clip = studio.getState().project.tracks.at(-1)!.clips[0] as AudioClip
       const [samples] = await createPcmStore().read(clip.assetId, 1, 0, 1e9)
       const errors: number[] = []
       for (let beat = 0; beat * 0.5 + 0.2 < clip.durationSec; beat++) {
@@ -184,7 +194,7 @@ const takes = (page: Page) =>
       ((await import(/* @vite-ignore */ path)) as StudioModule)
         .getStudio()
         .getState()
-        .project.tracks.map((track) => ({ name: track.name, seconds: track.clips.map((clip) => clip.durationSec) })),
+        .project.tracks.map((track) => ({ name: track.name, seconds: (track.clips as AudioClip[]).map((clip) => clip.durationSec) })),
     STUDIO,
   )
 
@@ -211,8 +221,8 @@ test('record, stop, play, reload', async ({ page }) => {
 
 test('arming one track disarms the other, and takes go to the armed one', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
-  await button(page, 'Add track').click()
+  await addTrack(page)
+  await addTrack(page)
   await button(page, 'Arm Track 1').click()
   await button(page, 'Arm Track 2').click()
   await expect(button(page, 'Arm Track 1')).toHaveAttribute('aria-pressed', 'false')
@@ -240,7 +250,7 @@ test('R starts and stops recording, except while typing', async ({ page }) => {
 
 test('controls that would disturb a take are disabled, and leaving warns', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
+  await addTrack(page)
   await record(page).click()
   await expect(status(page)).toHaveText(/^Recording/)
   for (const name of ['Back to start', 'Import audio', 'Add track', 'Arm Track 1', 'Remove Track 1', 'Input settings']) {
@@ -373,7 +383,7 @@ const undoState = (page: Page) =>
   page.evaluate(async (path) => {
     const studio = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio()
     const { canUndo, project } = studio.getState()
-    const clips = project.tracks.flatMap((track) => track.clips)
+    const clips = project.tracks.flatMap((track) => track.clips as AudioClip[])
     return { canUndo, tracks: project.tracks.length, clips: clips.length, waves: clips.filter((c) => studio.peaks.has(c.assetId)).length }
   }, STUDIO)
 
@@ -391,7 +401,7 @@ test('a take and its new track are one undo step', async ({ page }) => {
 test('undo does nothing during a take, and a cancelled take is not a step', async ({ page }) => {
   await page.goto('/')
   await expect(record(page)).toBeVisible()
-  await button(page, 'Add track').click()
+  await addTrack(page)
   await record(page).click()
   await expect(status(page)).toHaveText(/^[1-4]$/)
   await studioStep(page, 'undo')
@@ -441,7 +451,7 @@ test('editing is unavailable during a take', async ({ page }) => {
 
 test('a mix change during a cancelled take is one step, and other edits stay blocked', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
+  await addTrack(page)
   await button(page, 'Arm Track 1').click()
   await record(page).click()
   await expect(status(page)).toHaveText(/^[1-4]$/)
@@ -473,7 +483,7 @@ test('a mix change during a cancelled take is one step, and other edits stay blo
 
 test('volume can be changed during a take, and undoing the take keeps it', async ({ page }) => {
   await page.goto('/')
-  await button(page, 'Add track').click()
+  await addTrack(page)
   const mix = (volumeDb?: number) =>
     page.evaluate(
       async ({ path, volumeDb }) => {

@@ -1,6 +1,6 @@
 import { GRIDS, type Grid } from '../model/snap'
 
-const DRAWERS = ['mixer', 'effects'] as const
+const DRAWERS = ['mixer', 'effects', 'notes'] as const
 export type Drawer = (typeof DRAWERS)[number]
 
 /** Choices that belong to this computer rather than to a project. */

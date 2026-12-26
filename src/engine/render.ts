@@ -1,11 +1,17 @@
 import { isAudible } from '../model/mix'
+import { clipDurationSec } from '../model/clips'
 import type { Project } from '../model/project'
 import { Mixer, MIXER_DELAY_SEC, tailSec } from './mixer'
+import { NotePlayer } from './notePlayer'
 import { planClips, projectEndSec } from './plan'
+import { notesEndSec } from './planNotes'
+import { Sounds } from './sounds'
 import { StreamPlayer, type ReadAudio } from './streamPlayer'
 
 export const RENDER_RATE = 48_000
 const PAUSE_EVERY_SEC = 2
+/** Notes are ready until well past the next pause. Every piece waiting to play costs time. */
+const NOTES_AHEAD_SEC = PAUSE_EVERY_SEC * 1.5
 /** Silence before the song, cut off again. A new compressor starts half closed, and would dull the first note. */
 const SETTLE_SEC = 0.5
 /** Without pausing, all audio has to be in memory at once. */
@@ -27,8 +33,11 @@ export class ExportError extends Error {
   override name = 'ExportError'
 }
 
-/** How long the finished song is, with time for echoes and reverb to fade. */
-export const mixLengthSec = (project: Project): number => projectEndSec(project) + tailSec(project)
+/** How long the finished song is, with time for notes, echoes and reverb to fade. */
+export const mixLengthSec = (project: Project): number => {
+  const heard = { ...project, tracks: project.tracks.filter((track) => isAudible(project, track)) }
+  return Math.max(projectEndSec(project), notesEndSec(heard)) + tailSec(project)
+}
 
 /**
  * The whole song through the same player and mixer as playback, in stereo at 48 kHz.
@@ -43,7 +52,7 @@ export async function renderMix(
   signal.throwIfAborted()
   const lengthSec = mixLengthSec(project)
   const heard = project.tracks.filter((track) => track.clips.length > 0 && isAudible(project, track))
-  const clipMinutes = heard.flatMap((track) => track.clips).reduce((sum, clip) => sum + clip.durationSec, 0) / 60
+  const clipMinutes = heard.flatMap((track) => track.clips).reduce((sum, clip) => sum + clipDurationSec(clip, project.bpm), 0) / 60
   if (!canPause() && clipMinutes > MAX_LOADED_MINUTES) {
     throw new ExportError("This browser can't export a project this long. Open it in Chrome or Edge instead.")
   }
@@ -121,6 +130,10 @@ function renderPart(
       const player = new StreamPlayer(ctx, (trackId) => mixer.input(trackId), readAll, () => {})
       await player.prepare(planClips(project, 0))
       player.start(SETTLE_SEC)
+      const notes = new NotePlayer(ctx, (trackId) => mixer.input(trackId), new Sounds(RENDER_RATE), () => {}, PAUSE_EVERY_SEC)
+      notes.setProject(project)
+      notes.prepare(0, canPause() ? NOTES_AHEAD_SEC : lengthSec)
+      notes.start(SETTLE_SEC)
       await player.pump(canPause() ? undefined : lengthSec)
       signal.throwIfAborted()
       if (canPause()) {
@@ -130,6 +143,7 @@ function renderPart(
               if (!signal.aborted) {
                 onProgress(at / lengthSec)
                 await player.pump()
+                notes.pump(NOTES_AHEAD_SEC)
               }
             } catch (error) {
               reject(error)
@@ -137,6 +151,7 @@ function renderPart(
             // The browser keeps a render that never finishes, so an abandoned one runs on, with nothing to do.
             if (signal.aborted) {
               player.stop()
+              notes.stop()
               out.disconnect()
             }
             await ctx.resume()

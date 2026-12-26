@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Transport } from '../../src/engine/transport'
+import { applyCommand } from '../../src/model/commands'
 import { defaultTrackMix } from '../../src/model/mix'
+import { defaultInstrument, type NoteClip } from '../../src/model/notes'
 import { createProject, createTrack, type Project } from '../../src/model/project'
 import { secToBeats } from '../../src/model/time'
 import { FakeContext, readRamp } from './fakeAudio'
@@ -12,7 +14,7 @@ const p: Project = {
     {
       id: 't1',
       name: 'tone',
-      color: '#c8553d', mix: defaultTrackMix,
+      color: '#c8553d', mix: defaultTrackMix, instrument: null,
       clips: [{ id: 'c1', assetId: 'a1', startBeat: 0, offsetSec: 0, durationSec: 60 }],
     },
   ],
@@ -234,4 +236,79 @@ test('moving a clip still restarts playback', async () => {
   expect(live()).toEqual([])
   await vi.advanceTimersByTimeAsync(0)
   expect(live().length).toBeGreaterThan(0)
+})
+
+const drums = createTrack({
+  id: 'd',
+  name: 'Drums',
+  color: '',
+  instrument: defaultInstrument('drums'),
+  clips: [{ id: 'n1', startBeat: 0, lengthBeats: 64, offsetBeats: 0, pattern: { bars: 1, notes: [{ id: 'k', pitch: 0, beat: 0, lengthBeats: 0.25, velocity: 1 }] } }],
+})
+
+test('a note edit while playing does not restart playback', async () => {
+  const both = { ...p, tracks: [...p.tracks, drums] }
+  t.setProject(both)
+  await t.play()
+  await advance(1)
+  const before = [...ctx.sources]
+  const started = t.startedAtSec
+  t.setProject(applyCommand(both, { type: 'setPattern', clipId: 'n1', pattern: { bars: 1, notes: [] } }))
+  t.setProject(applyCommand(both, { type: 'setInstrument', trackId: 'd', instrument: { type: 'drums', kit: 'deep' } }))
+  await advance(0.5)
+  expect(t.startedAtSec).toBe(started)
+  expect(before.every((source) => !source.stopped)).toBe(true)
+})
+
+test('notes start with the song, and stop with it', async () => {
+  t.setProject({ ...p, tracks: [drums] })
+  await t.play()
+  await advance(0.1)
+  expect(Math.min(...ctx.sources.map((source) => source.startedAt))).toBeCloseTo(t.startedAtSec - 0.006, 4)
+  t.stop()
+  expect(live()).toEqual([])
+})
+
+test('sounds that take long to compute do not make the first note late', async () => {
+  t.setProject({ ...p, tracks: [drums] })
+  const { createBuffer } = ctx
+  // The clock runs on while the first piece is being made.
+  let isFirst = true
+  ctx.createBuffer = (...args) => {
+    if (isFirst) ctx.currentTime += 0.2
+    isFirst = false
+    return createBuffer.apply(ctx, args)
+  }
+  await t.play()
+  expect(ctx.sources[0]!.startedAt).toBeGreaterThanOrEqual(ctx.currentTime)
+  expect(ctx.sources[0]!.startedAt).toBeCloseTo(t.startedAtSec - 0.006, 4)
+  expect(ctx.sources[0]!.offset).toBe(0)
+})
+
+test('a hidden page queues notes further ahead', async () => {
+  vi.stubGlobal('document', { hidden: true })
+  t.setProject({ ...p, tracks: [{ ...drums, clips: drums.clips.map((clip) => ({ ...clip, pattern: { bars: 1, notes: [0, 1, 2, 3].map((beat) => ({ id: `${beat}`, pitch: 4, beat, lengthBeats: 0.25, velocity: 1 })) } }) as NoteClip) }] })
+  await t.play()
+  await advance(0.1)
+  expect(Math.max(...ctx.sources.map((source) => source.startedAt))).toBeGreaterThan(1.3)
+  vi.unstubAllGlobals()
+})
+
+test('notes missed by a busy page are reported, and silence is not', async () => {
+  onDropout.mockClear()
+  t.setProject({ ...p, tracks: [drums] })
+  await t.play()
+  await advance(1)
+  expect(onDropout).not.toHaveBeenCalled()
+  ctx.currentTime += 1
+  await advance(0.1)
+  expect(onDropout).toHaveBeenCalled()
+  t.stop()
+
+  onDropout.mockClear()
+  t.setProject({ ...p, tracks: [{ ...drums, clips: [] }] })
+  await t.play()
+  ctx.currentTime += 1
+  await advance(0.1)
+  expect(onDropout).not.toHaveBeenCalled()
 })

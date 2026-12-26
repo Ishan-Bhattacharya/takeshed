@@ -19,8 +19,11 @@ export interface Step {
 
 export const emptyHistory: History = { past: [], future: [], last: null }
 
+const isSameInstrument = (a: Track, b: Track) =>
+  a.instrument === b.instrument || JSON.stringify(a.instrument) === JSON.stringify(b.instrument)
+
 const isSameTrack = (a: Track, b: Track) =>
-  a === b || (a.id === b.id && a.name === b.name && a.clips === b.clips && isSameMix(a.mix, b.mix))
+  a === b || (a.id === b.id && a.name === b.name && a.clips === b.clips && isSameMix(a.mix, b.mix) && isSameInstrument(a, b))
 
 const isSameArrangement = (a: Project, b: Project) =>
   a.bpm === b.bpm &&

@@ -12,7 +12,7 @@ const p: Project = {
     {
       id: 't1',
       name: 'tone',
-      color: '#c8553d', mix: defaultTrackMix,
+      color: '#c8553d', mix: defaultTrackMix, instrument: null,
       clips: [{ id: 'c1', assetId: 'a1', startBeat: 4, offsetSec: 0.5, durationSec: 3 }],
     },
   ],
@@ -62,7 +62,7 @@ const clip = (id: string, startBeat: number, durationSec: number) => ({
 })
 const withClips = (...tracks: ReturnType<typeof clip>[][]): Project => ({
   ...p,
-  tracks: tracks.map((clips, i) => ({ id: `t${i}`, name: '', color: '', mix: defaultTrackMix, clips })),
+  tracks: tracks.map((clips, i) => ({ id: `t${i}`, name: '', color: '', mix: defaultTrackMix, instrument: null, clips })),
 })
 
 test('a later clip on the same track covers earlier ones', () => {

@@ -386,6 +386,34 @@ button:disabled {
   height: 26px;
   padding: 0 8px;
 }
+.add-menu {
+  position: relative;
+}
+.add-menu [role='menu'] {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  width: 132px;
+  padding: 4px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--card);
+}
+.add-menu [role='menuitem'] {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+}
+.add-menu [role='menuitem']:hover,
+.add-menu [role='menuitem']:focus {
+  background: var(--ruler);
+}
 .heads ul {
   margin: 0;
   padding: 0;
@@ -416,6 +444,10 @@ button:disabled {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* An instrument has nothing to record, so its name gets the room. */
+.track-name:has(+ .remove) {
+  grid-column: 2 / 4;
 }
 .head-mix {
   display: flex;
@@ -760,4 +792,325 @@ button:disabled {
   background: var(--card);
   color: var(--ink);
   font: inherit;
+}
+
+.notes {
+  flex-basis: 320px;
+  display: flex;
+  flex-direction: column;
+}
+.notes:focus {
+  outline: none;
+}
+.notes > p {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--muted);
+}
+.notes-bar {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--card);
+  font-size: 14px;
+}
+.notes-bar h2 {
+  max-width: 160px;
+  margin: 0;
+  padding-left: 8px;
+  border-left: 6px solid;
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-clip {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.notes-bar button,
+.notes-bar select,
+.roll-bar button,
+.roll-bar select {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+}
+.notes-bar .play-keys[aria-pressed='true'],
+.roll-bar .play-keys[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+}
+.notes-bar label,
+.roll-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.notes-bar .slider,
+.roll-bar .slider {
+  flex: 0 1 200px;
+}
+.notes-bar .slider > span:first-child,
+.roll-bar .slider > span:first-child {
+  color: var(--muted);
+}
+.notes-bar .slider .value,
+.roll-bar .slider .value {
+  width: 44px;
+}
+
+.steps {
+  display: grid;
+  flex: none;
+  grid-template-columns: 112px minmax(0, 1fr);
+  padding: 0 16px 10px;
+}
+.step-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.step-bars button {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--card);
+  font-size: 12px;
+}
+.step-bars button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+}
+.step-bars button.playing {
+  box-shadow: 0 3px 0 var(--record);
+}
+.step-numbers,
+.step-grid [role='row'] {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 4px;
+}
+.step-numbers {
+  align-items: center;
+  height: 26px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.step-numbers span:nth-child(4n + 1) {
+  color: var(--ink);
+  font-weight: 700;
+}
+.step-grid {
+  display: grid;
+  grid-column: 1 / 3;
+  gap: 3px;
+  touch-action: none;
+  user-select: none;
+}
+.step-grid [role='row'] {
+  grid-template-columns: 108px repeat(16, minmax(0, 1fr));
+  height: 24px;
+}
+.step-grid [role='rowheader'] {
+  display: flex;
+  align-items: center;
+  padding-left: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.step-grid [role='rowheader']:hover {
+  background: var(--ruler);
+}
+.step-grid [role='gridcell'] {
+  border-radius: 4px;
+  background: var(--ruler);
+  cursor: pointer;
+}
+/* The first step of each beat. */
+.step-grid [role='gridcell']:nth-child(4n + 2) {
+  background: var(--line-strong);
+}
+.step-grid [role='gridcell'].on,
+.step-grid [role='gridcell'].accented {
+  background: var(--track);
+}
+.step-grid [role='gridcell'].accented {
+  box-shadow: inset 0 0 0 3px var(--ink);
+}
+.step-grid [role='gridcell'].playing {
+  outline: 2px solid var(--record);
+  outline-offset: -1px;
+}
+.step-grid :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.step-grid[aria-disabled='true'] {
+  opacity: 0.45;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.roll {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.roll-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  height: 38px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.roll-help {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roll-scroll {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line-strong);
+  /* Keeps notes brought into view clear of the piano. */
+  scroll-padding-left: 56px;
+}
+.piano {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  width: 56px;
+  border-right: 1px solid var(--ink);
+  background: var(--card);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.piano div {
+  padding-right: 5px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  line-height: 13px;
+  text-align: right;
+}
+.piano .sharp {
+  width: 34px;
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.piano div:active {
+  background: var(--line-strong);
+}
+.roll-notes {
+  position: relative;
+  flex: 1;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  background:
+    linear-gradient(to right, var(--line-strong) 2px, transparent 2px) 0 0 / calc(400% / var(--beats)) 100%,
+    linear-gradient(to right, var(--line-strong) 1px, transparent 1px) 0 0 / calc(100% / var(--beats)) 100%,
+    linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / calc(100% / var(--grid)) 100%,
+    /* The rows of the black keys, from C downwards, with a line under each C. */
+    linear-gradient(
+        to bottom,
+        transparent calc(var(--row) - 1px), var(--line-strong) 0 var(--row),
+        transparent 0 calc(2 * var(--row)), var(--paper) 0 calc(3 * var(--row)),
+        transparent 0 calc(4 * var(--row)), var(--paper) 0 calc(5 * var(--row)),
+        transparent 0 calc(6 * var(--row)), var(--paper) 0 calc(7 * var(--row)),
+        transparent 0 calc(9 * var(--row)), var(--paper) 0 calc(10 * var(--row)),
+        transparent 0 calc(11 * var(--row)), var(--paper) 0
+      )
+      0 0 / 100% calc(12 * var(--row));
+}
+.roll-notes:focus-visible {
+  outline-offset: -2px;
+}
+.note {
+  position: absolute;
+  height: 13px;
+  min-width: 4px;
+  border: 1px solid var(--card);
+  border-radius: 3px;
+  /* Quieter notes are paler. */
+  background: color-mix(in srgb, var(--track) calc(35% + 65% * var(--loudness)), var(--card));
+  cursor: grab;
+  scroll-margin: 28px;
+}
+.note[aria-selected='true'] {
+  z-index: 1;
+  border: 2px solid var(--ink);
+}
+.note [data-part='end'] {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(8px, 33%);
+  cursor: ew-resize;
+}
+.roll-cursor,
+.roll-box,
+.roll-playhead {
+  position: absolute;
+  pointer-events: none;
+}
+.roll-cursor {
+  display: none;
+  height: 13px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  scroll-margin: 28px;
+}
+.roll-notes:focus-visible .roll-cursor {
+  display: block;
+}
+.roll-box {
+  z-index: 2;
+  border: 1px solid var(--ink);
+  background: rgb(36 31 26 / 0.12);
+}
+.roll-playhead {
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--record);
 }

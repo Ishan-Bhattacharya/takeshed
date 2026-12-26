@@ -1,24 +1,28 @@
-import type { Id, Project } from '../model/project'
+import { isAudioClip, type Id, type Project } from '../model/project'
 import { beatsToSec, secToBeats } from '../model/time'
 import { MIXER_DELAY_SEC, type Mixer } from './mixer'
+import { NotePlayer } from './notePlayer'
 import { planClicks, planClips } from './plan'
 import { scheduleClick } from './schedule'
+import { Sounds } from './sounds'
 import { StreamPlayer, type ReadAudio } from './streamPlayer'
 
 const START_DELAY_SEC = 0.05
 // Long enough to ride out a busy page. Stopping silences whatever is already queued.
 const CLICK_LOOKAHEAD_SEC = 0.3
 const TIMER_MS = 25
+/** Browsers slow down the timers of a page that can't be seen. */
+const HIDDEN_NOTES_AHEAD_SEC = 1.5
 
 export interface PlayOptions {
   countInBeats?: number
   silentTrackId?: Id | null
 }
 
-/** Whether both would schedule the same clips, however they are mixed. */
+/** Whether both would schedule the same audio clips, however they are mixed. Notes don't need a restart. */
 function isSameSound(a: Project, b: Project): boolean {
   if (a.tracks === b.tracks) return true
-  const sounding = (project: Project) => project.tracks.filter((track) => track.clips.length > 0)
+  const sounding = (project: Project) => project.tracks.filter((track) => track.clips.some(isAudioClip))
   const [before, after] = [sounding(a), sounding(b)]
   return before.length === after.length && before.every(({ id, clips }, i) => id === after[i]!.id && clips === after[i]!.clips)
 }
@@ -38,6 +42,7 @@ export class Transport {
   private silentTrackId: Id | null = null
   private clicksPlannedToSec = 0
   private player: StreamPlayer | null = null
+  private notes: NotePlayer | null = null
   private clickOut: GainNode | null = null
   private timer: ReturnType<typeof setInterval> | undefined
 
@@ -46,6 +51,7 @@ export class Transport {
     private readonly mixer: Pick<Mixer, 'setProject' | 'input'>,
     private readonly read: ReadAudio,
     private readonly onDropout: () => void,
+    private readonly sounds = new Sounds(ctx.sampleRate),
   ) {}
 
   get isPlaying(): boolean {
@@ -73,7 +79,10 @@ export class Transport {
     this.mixer.setProject(project)
     if (!previous) return
     const tempoChanged = previous.bpm !== project.bpm
-    if (!tempoChanged && isSameSound(previous, project)) return
+    if (!tempoChanged && isSameSound(previous, project)) {
+      this.notes?.setProject(project)
+      return
+    }
     const position = this.positionSec
     this.moveTo(tempoChanged ? beatsToSec(secToBeats(position, previous.bpm), project.bpm) : position)
   }
@@ -130,6 +139,9 @@ export class Transport {
     const planned = planClips(this.project, this.anchorSec)
     await player.prepare(planned.filter((clip) => clip.trackId !== this.silentTrackId))
     if (run !== this.run) return
+    const notes = new NotePlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.sounds, this.onDropout)
+    notes.setProject(this.project)
+    notes.prepare(this.anchorSec)
 
     const { bpm } = this.project
     const { sampleRate, currentTime } = this.ctx
@@ -142,6 +154,8 @@ export class Transport {
     this.clicksPlannedToSec = this.anchorSec
     // The mixer holds everything back by this much.
     player.start(this.startedAt - MIXER_DELAY_SEC)
+    notes.start(this.startedAt - MIXER_DELAY_SEC)
+    this.notes = notes
     this.replaceClickOut()
     this.queueCountIn()
     this.tick()
@@ -153,6 +167,8 @@ export class Transport {
     clearInterval(this.timer)
     this.player?.stop()
     this.player = null
+    this.notes?.stop()
+    this.notes = null
     this.countInTimes = []
     this.clickOut?.disconnect()
     this.clickOut = null
@@ -161,6 +177,7 @@ export class Transport {
 
   private tick(): void {
     void this.player?.pump()
+    this.notes?.pump(globalThis.document?.hidden ? HIDDEN_NOTES_AHEAD_SEC : undefined)
     this.queueClicks()
   }
 

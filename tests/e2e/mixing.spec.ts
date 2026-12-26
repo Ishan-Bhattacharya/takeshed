@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { button, clipOptions, fakeMicrophone, importFiles, tone } from './helpers'
+import { addTrack, button, clipOptions, fakeMicrophone, importFiles, tone } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone(), viewport: { width: 1280, height: 800 } })
 
@@ -80,7 +80,7 @@ test('volume, mute and solo change what is heard, and are saved', async ({ page 
 
 test('the metronome is not part of the mix', async ({ page }) => {
   await openWith(page)
-  await button(page, 'Add track').click()
+  await addTrack(page)
   await button(page, 'Metronome').click()
   await button(page, 'Play').click()
   await page.waitForTimeout(600)
@@ -134,8 +134,8 @@ test('double-click resets a slider, as one step', async ({ page }) => {
 
 test('effects belong to the selected track', async ({ page }) => {
   await openWith(page)
-  await button(page, 'Add track').click()
-  await button(page, 'Add track').click()
+  await addTrack(page)
+  await addTrack(page)
   await button(page, 'Effects').click()
   await expect(effects(page).getByText('Choose a track to change its effects.')).toBeVisible()
   await head(page, 'Track 2').getByRole('button', { name: 'Track 2', exact: true }).click()
@@ -218,7 +218,7 @@ test('mixing works during a take', async ({ page }) => {
 test('16 tracks fit, with Master in view', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 })
   await openWith(page)
-  for (let i = 0; i < 16; i++) await button(page, 'Add track').click()
+  for (let i = 0; i < 16; i++) await addTrack(page)
   for (const name of ['Mixer', 'Effects']) {
     await button(page, name).click()
     const drawer = page.getByRole('region', { name })

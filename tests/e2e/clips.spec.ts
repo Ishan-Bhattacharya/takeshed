@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { button, clipOptions, importFiles, position, tone } from './helpers'
+import type { AudioClip } from '../../src/model/project'
+import { addTrack, button, clipOptions, importFiles, position, tone } from './helpers'
 
 const STUDIO = '/src/app/useStudio.ts'
 type StudioModule = typeof import('../../src/app/useStudio')
@@ -13,7 +14,7 @@ const clips = (page: Page) =>
   page.evaluate(async (path) => {
     const { project } = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().getState()
     return project.tracks.flatMap((track, row) =>
-      track.clips.map((clip) => ({
+      (track.clips as AudioClip[]).map((clip) => ({
         name: project.assets[clip.assetId]!.name,
         row,
         start: Number(clip.startBeat.toFixed(3)),
@@ -176,7 +177,7 @@ test('clicking a clip selects it without moving the playhead', async ({ page }) 
 
 test('clicking the ruler over a scrolled clip moves the playhead', async ({ page }) => {
   await openWith(page, ['a', 10])
-  for (let i = 0; i < 12; i++) await button(page, 'Add track').click()
+  for (let i = 0; i < 12; i++) await addTrack(page)
   await page.locator('.board').evaluate((e) => (e.scrollTop = 40))
   await page.locator('.ruler').click({ position: { x: 160, y: 15 } })
   await expect(position(page)).toHaveText(/^2\.1/)

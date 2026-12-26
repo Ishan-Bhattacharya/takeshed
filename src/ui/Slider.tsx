@@ -1,8 +1,7 @@
 import { useRef } from 'react'
+import { newGesture } from './gesture'
 
 const DOUBLE_CLICK_MS = 500
-
-let lastDrag = 0
 
 export interface SliderProps {
   /** Shown beside it. Left out where there is no room. */
@@ -39,7 +38,7 @@ export function Slider({ label, name = label, value, min, max, step, reset, form
         onPointerDown={(event) => {
           const { current } = drag
           // Both halves of a double-click count as one drag, so that a reset is one step.
-          if (event.timeStamp - current.startedAt > DOUBLE_CLICK_MS) current.id = ++lastDrag
+          if (event.timeStamp - current.startedAt > DOUBLE_CLICK_MS) current.id = newGesture()
           current.startedAt = event.timeStamp
           current.isHeld = true
           const release = () => {

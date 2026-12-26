@@ -15,6 +15,7 @@ const GRID_NAMES = new Map<Grid, string>([
 const DRAWERS = [
   ['mixer', 'Mixer'],
   ['effects', 'Effects'],
+  ['notes', 'Notes'],
 ] as const
 
 interface Props {
