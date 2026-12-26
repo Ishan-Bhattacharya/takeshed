@@ -72,9 +72,9 @@ export class StreamPlayer {
   }
 
   /** Call often while playing. Resolves when the blocks it asked for have arrived. */
-  async pump(): Promise<void> {
+  async pump(aheadSec = QUEUE_SEC): Promise<void> {
     if (this.startAt === null || this.stopped) return
-    await this.loadUntil(this.ctx.currentTime - this.startAt + QUEUE_SEC)
+    await this.loadUntil(this.ctx.currentTime - this.startAt + aheadSec)
   }
 
   stop(): void {

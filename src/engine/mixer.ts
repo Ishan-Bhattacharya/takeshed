@@ -12,8 +12,8 @@ const MAX_ECHO_SEC = 1.5
 const LOOP_EXTRA_FRAMES = 128
 /** Settings glide to a new value at this rate. */
 const GLIDE_SEC = 0.01
-/** A new effect hears this much sound before it is faded in, by when its filters and delay have settled. */
-const LEAD_SEC = 0.03
+/** A new effect hears this much sound before it is faded in. A compressor needs the most time to settle. */
+const LEAD_SEC = 0.15
 const FADE_SEC = 0.003
 const CLEAN_UP_MS = 200
 const METER_FRAMES = 2048
