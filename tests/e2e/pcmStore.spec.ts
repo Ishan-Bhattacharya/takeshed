@@ -17,6 +17,8 @@ test('stereo samples come back exactly, from any position', async ({ page }) => 
     await writer.append(samples.slice(0, 2500))
     await writer.append(samples.slice(2500))
     const frames = await writer.close()
+    // Closing again changes nothing.
+    if ((await Promise.race([writer.close(), new Promise((r) => setTimeout(r, 1000))])) !== frames) throw new Error('second close')
     const [left, right] = await store.read('a', 2, 1000, 500)
     let wrong = 0
     for (let i = 0; i < 500; i++) {

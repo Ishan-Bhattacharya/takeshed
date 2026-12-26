@@ -40,6 +40,7 @@ export async function rebuildPeaks(store: PcmStore, id: Id, channels: number): P
     builder.add(await store.read(id, channels, at, SAMPLE_RATE * 5))
   }
   const peaks = builder.finish()
-  await store.savePeaks(id, peaks)
+  // Only a shortcut for the next open, which can work it out again.
+  await store.savePeaks(id, peaks).catch(() => {})
   return peaks
 }

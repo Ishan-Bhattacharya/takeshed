@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { Id, Project } from '../model/project'
+import type { TakeNote } from './takeJournal'
 
 interface TapeyardDB extends DBSchema {
   projects: {
@@ -7,6 +8,7 @@ interface TapeyardDB extends DBSchema {
     value: { id: Id; savedAt: number; project: Project }
     indexes: { savedAt: number }
   }
+  takes: { key: Id; value: TakeNote }
 }
 
 export class UnsupportedProjectError extends Error {
@@ -18,10 +20,11 @@ export class UnsupportedProjectError extends Error {
 
 let connection: Promise<IDBPDatabase<TapeyardDB>> | null = null
 
-function database(): Promise<IDBPDatabase<TapeyardDB>> {
-  connection ??= openDB<TapeyardDB>('tapeyard', 1, {
-    upgrade(db) {
-      db.createObjectStore('projects', { keyPath: 'id' }).createIndex('savedAt', 'savedAt')
+export function database(): Promise<IDBPDatabase<TapeyardDB>> {
+  connection ??= openDB<TapeyardDB>('tapeyard', 2, {
+    upgrade(db, from) {
+      if (from < 1) db.createObjectStore('projects', { keyPath: 'id' }).createIndex('savedAt', 'savedAt')
+      if (from < 2) db.createObjectStore('takes', { keyPath: 'assetId' })
     },
     // The browser closed it, for example when its storage was cleared. The next save opens it again.
     terminated() {

@@ -84,6 +84,7 @@ export function createPcmStore(): PcmStore {
       let onError: ((error: Error) => void) | null = null
       let sinkTaken = false
       let onClosed: (frames: number) => void = () => {}
+      let closing: Promise<number> | null = null
 
       const ready = new Promise<void>((resolve, reject) => {
         control.port1.onmessage = ({ data }: MessageEvent<ControlReply>) => {
@@ -129,13 +130,14 @@ export function createPcmStore(): PcmStore {
           return savedFrames
         },
         close() {
-          return new Promise((resolve) => {
+          closing ??= new Promise((resolve) => {
             onClosed = (frames) => {
               control.port1.close()
               resolve(frames)
             }
             send({ close: true, awaitSink: sinkTaken })
           })
+          return closing
         },
       }
     },

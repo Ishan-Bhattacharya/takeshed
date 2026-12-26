@@ -1,12 +1,17 @@
+import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
 import { Transport } from '../engine/transport'
 import { applyCommand, type Command } from '../model/commands'
 import { createProject, usedAssetIds, type Id, type Project } from '../model/project'
 import { createOpfsAssetStore } from '../storage/assetStore'
 import { createAutosave, type SaveStatus } from '../storage/autosave'
 import { createPcmStore, SAMPLE_RATE } from '../storage/pcmStore'
+import { takeJournal } from '../storage/takeJournal'
 import { loadLatestProject, saveProject, UnsupportedProjectError } from '../storage/projectStore'
-import { importAudio, type FailedImport } from './importAudio'
+import { importAudio, TRACK_COLORS, type FailedImport } from './importAudio'
+import { measureDelay } from './calibrate'
 import { rebuildPeaks } from './peaks'
+import { createRecorder, microphoneMessage, recoverTakes, type RecordingState } from './recording'
+import { loadSettings, saveSettings } from './settings'
 import { storeAudio } from './storeAudio'
 
 const LOCK_WAIT_MS = 1000
@@ -23,6 +28,16 @@ export interface StudioState {
   isImporting: boolean
   /** Whether the browser has promised not to clear saved audio. Null until it has been asked. */
   storageProtected: boolean | null
+  recording: RecordingState
+  armedTrackId: Id | null
+  isCalibrating: boolean
+  inputs: { deviceId: string; label: string }[]
+  /** The chosen microphone, or null for the browser's default. */
+  inputId: string | null
+  /** Name of the microphone last opened, which its delay is remembered by. */
+  inputLabel: string | null
+  /** The measured or typed delay for that microphone. Null means the browser's estimate is used. */
+  latencySec: number | null
   /** Goes up whenever the playhead is moved or started, so the timeline can bring it into view. */
   revealCount: number
 }
@@ -81,13 +96,20 @@ export function createStudio() {
     metronomeOn: false,
     isImporting: false,
     storageProtected: null,
+    recording: 'off',
+    armedTrackId: null,
+    isCalibrating: false,
+    inputs: [],
+    inputId: loadSettings().inputId,
+    inputLabel: null,
+    latencySec: null,
     revealCount: 0,
   }
 
   const warnBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault()
   const update = (change: Partial<StudioState>) => {
     state = { ...state, ...change }
-    if (state.saveStatus === 'saved' && !state.isImporting) {
+    if (state.saveStatus === 'saved' && !state.isImporting && state.recording === 'off') {
       window.removeEventListener('beforeunload', warnBeforeLeaving)
     } else {
       window.addEventListener('beforeunload', warnBeforeLeaving)
@@ -158,12 +180,30 @@ export function createStudio() {
     update({ storageProtected: await navigator.storage.persist().catch(() => false) })
   }
 
+  /** Puts back takes cut off by a crash. Must run before unused files are deleted. */
+  async function restoreTakes(from: Project): Promise<{ project: Project; messages: string[]; canTidy: boolean }> {
+    try {
+      const notes = await takeJournal.list()
+      const { project, recovered } = await recoverTakes(from, notes, store)
+      if (recovered.length > 0) await saveProject(project)
+      await Promise.all(notes.map((note) => takeJournal.remove(note.assetId)))
+      const messages = recovered.map((name) => `Recovered ${name}, which was cut off when Tapeyard last closed.`)
+      return { project, messages, canTidy: true }
+    } catch {
+      const message = "Couldn't check for an interrupted recording. Reload to try again."
+      return { project: from, messages: [message], canTidy: false }
+    }
+  }
+
   async function open(): Promise<void> {
     if (!(await claimProject())) return update({ phase: 'locked' })
     let project: Project
+    let messages: string[]
     try {
       const saved = await loadLatestProject()
-      project = saved ? await discardUnusedFiles(saved) : state.project
+      const restored = await restoreTakes(saved ?? state.project)
+      project = restored.canTidy ? await discardUnusedFiles(restored.project) : restored.project
+      messages = restored.messages
     } catch (error) {
       const blockedReason =
         error instanceof UnsupportedProjectError
@@ -171,22 +211,137 @@ export function createStudio() {
           : "Your browser wouldn't let Tapeyard open its saved work. Reload to try again."
       return update({ phase: 'blocked', blockedReason })
     }
-    const errors = await loadAudio(project)
+    const errors = [...messages, ...(await loadAudio(project))]
     transport.setProject(project)
     update({ phase: 'ready', project, errors })
   }
 
-  function dispatch(command: Command): void {
+  function apply(command: Command): void {
     const project = applyCommand(state.project, command)
     if (project === state.project) return
     transport.setProject(project)
     releaseUnusedAudio(project)
-    update({ project })
+    const isArmed = project.tracks.some((track) => track.id === state.armedTrackId)
+    update({ project, armedTrackId: isArmed ? state.armedTrackId : null })
     autosave.queue(project)
   }
 
+  /** Anything that would move a take while it is being made has to wait. */
+  const isTakeRunning = () => state.recording !== 'off' || state.isCalibrating
+
+  function dispatch(command: Command): void {
+    if (isTakeRunning() && command.type !== 'renameProject') return
+    apply(command)
+  }
+
+  const meter = { peak: 0, clipped: false }
+  let preview: Promise<Microphone | null> | null = null
+
+  async function openInput(): Promise<Microphone> {
+    await closePreview()
+    const microphone = await openMicrophone(ctx, state.inputId ?? undefined)
+    const { label } = microphone
+    update({ inputLabel: label, latencySec: loadSettings().latencySec[label] ?? null })
+    listInputs().then(
+      (inputs) => update({ inputs }),
+      () => {},
+    )
+    let listener: (peaks: Float32Array) => void = () => {}
+    microphone.onLevel((peaks) => {
+      meter.peak = Math.max(...peaks)
+      meter.clipped ||= meter.peak >= 1
+      listener(peaks)
+    })
+    return { ...microphone, onLevel: (next) => void (listener = next) }
+  }
+
+  async function closePreview(): Promise<void> {
+    const open = preview
+    preview = null
+    await (await open)?.stop()
+    meter.peak = 0
+  }
+
+  /** Keeps the microphone open to show its level, without recording. */
+  async function openPreview(): Promise<void> {
+    if (isTakeRunning() || preview) return
+    const opening = openInput().catch((error: unknown) => {
+      addErrors([microphoneMessage(error)])
+      return null
+    })
+    // Set after openInput has closed any earlier preview.
+    preview = opening
+    await opening
+  }
+
+  const recorder = createRecorder({
+    ctx,
+    transport,
+    store,
+    journal: takeJournal,
+    openMicrophone: () => {
+      meter.clipped = false
+      return openInput()
+    },
+    async freeBytes() {
+      const { quota = Infinity, usage = 0 } = await navigator.storage.estimate()
+      return quota - usage
+    },
+    latencySec: (microphone) =>
+      state.latencySec ?? ctx.baseLatency + ctx.outputLatency + microphone.reportedLatencySec,
+    getProject: () => state.project,
+    getArmedTrack: () => state.armedTrackId,
+    dispatch: apply,
+    addAudio: (asset, waveform) => addAudio(asset.id, asset.channels, waveform),
+    async save() {
+      await autosave.flush()
+      return state.saveStatus === 'saved'
+    },
+    onState(recording) {
+      if (recording === 'off') void askToProtectStorage()
+      const isPlaying = transport.isPlaying && recording !== 'off'
+      update({ recording, isPlaying, revealCount: state.revealCount + (recording === 'counting' ? 1 : 0) })
+    },
+    onMessage: (message) => addErrors([message]),
+  })
+
+  async function toggleRecord(): Promise<void> {
+    if (state.phase !== 'ready' || state.isImporting || state.isCalibrating) return
+    if (state.recording === 'off') {
+      dropoutReported = false
+      transport.stop()
+    }
+    await recorder.toggle()
+  }
+
+  function setLatency(latencySec: number | null): void {
+    if (state.inputLabel === null) return
+    const clean = latencySec === null || !Number.isFinite(latencySec) ? null : Math.min(0.5, Math.max(0, latencySec))
+    const settings = loadSettings()
+    const { [state.inputLabel]: _old, ...others } = settings.latencySec
+    saveSettings({ ...settings, latencySec: clean === null ? others : { ...others, [state.inputLabel]: clean } })
+    update({ latencySec: clean })
+  }
+
+  async function calibrate(): Promise<{ ok: true; delaySec: number } | { ok: false }> {
+    if (state.phase !== 'ready' || isTakeRunning()) return { ok: false }
+    transport.stop()
+    update({ isCalibrating: true, isPlaying: false })
+    try {
+      const delaySec = await measureDelay(ctx, await openInput(), store)
+      if (delaySec === null) return { ok: false }
+      setLatency(delaySec)
+      return { ok: true, delaySec }
+    } catch (error) {
+      addErrors([microphoneMessage(error)])
+      return { ok: false }
+    } finally {
+      update({ isCalibrating: false })
+    }
+  }
+
   async function importFiles(files: File[]): Promise<void> {
-    if (files.length === 0 || state.phase !== 'ready') return
+    if (files.length === 0 || state.phase !== 'ready' || isTakeRunning()) return
     waitingFiles.push(...files)
     if (state.isImporting) return
     update({ isImporting: true })
@@ -200,7 +355,7 @@ export function createStudio() {
         })
         for (const added of result.added) {
           addAudio(added.command.asset.id, added.command.asset.channels, added.peaks)
-          dispatch(added.command)
+          apply(added.command)
           void askToProtectStorage()
         }
         addErrors(result.failed.map(importError))
@@ -211,6 +366,8 @@ export function createStudio() {
   }
 
   async function togglePlay(): Promise<void> {
+    if (state.isCalibrating) return
+    if (state.recording !== 'off') return recorder.toggle()
     if (transport.isPlaying) {
       transport.stop()
     } else {
@@ -237,7 +394,32 @@ export function createStudio() {
     dispatch,
     importFiles,
     togglePlay,
+    toggleRecord,
+    armTrack(armedTrackId: Id | null) {
+      if (!isTakeRunning()) update({ armedTrackId })
+    },
+    addTrack() {
+      const { tracks } = state.project
+      const color = TRACK_COLORS[tracks.length % TRACK_COLORS.length]!
+      dispatch({ type: 'addEmptyTrack', track: { id: crypto.randomUUID(), name: `Track ${tracks.length + 1}`, color, clips: [] } })
+    },
+    /** The take in progress, for drawing. */
+    liveTake: () => recorder.live,
+    meter: meter as Readonly<typeof meter>,
+    openPreview,
+    closePreview,
+    async chooseInput(inputId: string | null) {
+      if (isTakeRunning()) return
+      saveSettings({ ...loadSettings(), inputId })
+      update({ inputId })
+      if (!preview) return
+      await closePreview()
+      await openPreview()
+    },
+    setLatency,
+    calibrate,
     seek(sec: number) {
+      if (isTakeRunning()) return
       transport.seek(sec)
       update({ revealCount: state.revealCount + 1 })
     },
