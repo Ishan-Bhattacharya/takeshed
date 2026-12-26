@@ -54,7 +54,7 @@ export function App() {
       if (hasCommand) {
         if (key === 'z') run(event.shiftKey ? studio.redo : studio.undo)
         if (key === 'y') run(studio.redo)
-        if (key === 'd') run(studio.duplicateSelected)
+        if (key === 'd') run(() => studio.duplicate())
         return
       }
       if (key === 'r') return run(studio.toggleRecord)

@@ -50,7 +50,8 @@ export class Transport {
     private readonly ctx: AudioContext,
     private readonly mixer: Pick<Mixer, 'setProject' | 'input'>,
     private readonly read: ReadAudio,
-    private readonly onDropout: () => void,
+    /** Something was played late, because of slow storage or a busy computer. */
+    private readonly onDropout: (cause: 'storage' | 'computer') => void,
     private readonly sounds = new Sounds(ctx.sampleRate),
   ) {}
 
@@ -132,14 +133,14 @@ export class Transport {
   private async startAudio(countInBeats = 0): Promise<void> {
     if (!this.project) return
     const run = ++this.run
-    const player = new StreamPlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.read, this.onDropout)
+    const player = new StreamPlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.read, () => this.onDropout('storage'))
     this.player = player
     this.startedAt = Infinity
     this.playing = true
     const planned = planClips(this.project, this.anchorSec)
     await player.prepare(planned.filter((clip) => clip.trackId !== this.silentTrackId))
     if (run !== this.run) return
-    const notes = new NotePlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.sounds, this.onDropout)
+    const notes = new NotePlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.sounds, () => this.onDropout('computer'))
     notes.setProject(this.project)
     notes.prepare(this.anchorSec)
 

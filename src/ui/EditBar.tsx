@@ -60,7 +60,7 @@ export function EditBar({ studio, state, onDelete, onImport }: Props) {
       >
         Split
       </button>
-      <button type="button" title="Duplicate (Ctrl+D)" disabled={!hasSelection} onClick={studio.duplicateSelected}>
+      <button type="button" title="Duplicate (Ctrl+D)" disabled={!hasSelection} onClick={() => studio.duplicate()}>
         Duplicate
       </button>
       <button type="button" title="Delete (Delete)" disabled={!hasSelection} onClick={onDelete}>

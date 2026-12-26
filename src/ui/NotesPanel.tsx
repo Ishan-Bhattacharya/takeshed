@@ -64,7 +64,14 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
       aria-label="Notes"
       // Takes the focus when something here that can't is clicked, so that the keys below stay here too.
       tabIndex={-1}
-      onKeyDown={keepFromClip}
+      onKeyDown={(event) => {
+        keepFromClip(event)
+        if (!clip || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'd') return
+        // The clip shown here, which need not be the selected one.
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) studio.duplicate(clip.id)
+      }}
     >
       <div className="notes-bar">
         <h2 style={{ borderLeftColor: track.color }}>{track.name}</h2>

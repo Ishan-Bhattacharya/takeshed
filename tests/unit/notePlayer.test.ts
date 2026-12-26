@@ -133,13 +133,13 @@ test('a live note has no bump where its pieces meet, though computing it takes t
   // The browser starts a late piece now instead, on top of the next one.
   expect(lateBy.length).toBeGreaterThan(2)
   expect(Math.max(...lateBy)).toBeLessThan(0)
-  live.allOff()
+  live.off(p.tracks[0]!.id, 60)
 })
 
 test('a live note let go before the audio starts stays silent', async () => {
   const live = new LiveNotes(ctx as unknown as AudioContext, () => out, sounds)
   live.on(p.tracks[0]!, 60)
-  live.allOff()
+  live.off(p.tracks[0]!.id, 60)
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(ctx.sources).toHaveLength(0)
 })

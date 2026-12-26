@@ -39,6 +39,13 @@ import { loadSettings, saveSettings, type Drawer } from './settings'
 import { storeAudio } from './storeAudio'
 
 const LOCK_WAIT_MS = 1000
+/** One or two can happen to anyone, and may not even be heard. */
+const TOO_MANY_GAPS = 3
+const DROPOUT_MESSAGES = {
+  storage: "Playback skipped, because the saved audio couldn't be read quickly enough.",
+  computer:
+    "Playback skipped, because this computer can't keep up with the song. Turning off some effects helps. Exports are not affected.",
+}
 
 export interface StudioState {
   phase: 'loading' | 'ready' | 'locked' | 'blocked'
@@ -118,11 +125,13 @@ export function createStudio() {
     return channels ? store.read(id, channels, from, frames) : []
   }
   const sounds = new Sounds(ctx.sampleRate)
-  const liveNotes = new LiveNotes(ctx, (trackId) => mixer.input(trackId), sounds)
-  const onDropout = () => {
+  const reportNoAudio = () =>
+    addErrors(["Couldn't start audio. Check that this device has a working sound output."])
+  const liveNotes = new LiveNotes(ctx, (trackId) => mixer.input(trackId), sounds, reportNoAudio)
+  const onDropout = (cause: keyof typeof DROPOUT_MESSAGES) => {
     if (dropoutReported) return
     dropoutReported = true
-    addErrors(["Playback skipped, because the saved audio couldn't be read quickly enough."])
+    addErrors([DROPOUT_MESSAGES[cause]])
   }
   const transport = new Transport(ctx, mixer, readAudio, onDropout, sounds)
   const listeners = new Set<() => void>()
@@ -440,11 +449,15 @@ export function createStudio() {
     if (peak >= 1) isMixTooLoud = true
     return peak
   }
+  /** How often the browser has run out of sound. Not every browser says. */
+  const countGaps = () => (ctx as AudioContext & { playbackStats?: { underrunEvents: number } }).playbackStats?.underrunEvents ?? 0
+  let gapsBefore = 0
   /** Checks the level for as long as the song plays, whether or not the mixer is open. */
   function watchLevel(): void {
     cancelAnimationFrame(levelFrame)
     if (!transport.isPlaying) return
     masterPeak()
+    if (countGaps() - gapsBefore >= TOO_MANY_GAPS) onDropout('computer')
     levelFrame = requestAnimationFrame(watchLevel)
   }
   const meter = { peak: 0, clipped: false }
@@ -538,6 +551,7 @@ export function createStudio() {
     if (state.phase !== 'ready' || state.isImporting || state.isCalibrating || state.exporting) return
     if (state.recording === 'off') {
       dropoutReported = false
+      gapsBefore = countGaps()
       isMixTooLoud = false
       transport.stop()
     }
@@ -642,11 +656,12 @@ export function createStudio() {
       transport.stop()
     } else {
       dropoutReported = false
+      gapsBefore = countGaps()
       isMixTooLoud = false
       try {
         await transport.play()
       } catch {
-        addErrors(["Couldn't start audio. Check that this device has a working sound output."])
+        reportNoAudio()
       }
     }
     update({ isPlaying: transport.isPlaying, revealCount: state.revealCount + (transport.isPlaying ? 1 : 0) })
@@ -719,7 +734,6 @@ export function createStudio() {
       if (track && !state.isCalibrating) liveNotes.on(track, pitch)
     },
     noteOff: (trackId: Id, pitch: number) => liveNotes.off(trackId, pitch),
-    allNotesOff: () => liveNotes.allOff(),
     /** The loudest recent sample of a track or of the whole mix, where 1 is full scale. */
     peak(id: Id | 'master') {
       return id === 'master' ? masterPeak() : mixer.peak(id)
@@ -732,8 +746,8 @@ export function createStudio() {
       if (clipId) dispatchNewClip({ type: 'splitClip', clipId, beat, newClipId: crypto.randomUUID() })
     },
     /** The copy starts on the first grid line after the clip, so that repeating this makes a loop. */
-    duplicateSelected() {
-      const clip = findClip(state.project, state.selectedClipId)?.clip
+    duplicate(clipId = state.selectedClipId) {
+      const clip = findClip(state.project, clipId)?.clip
       if (!clip) return
       const startBeat = nextGridBeat(clipEndBeat(clip, state.project.bpm), state.snap)
       dispatchNewClip({ type: 'duplicateClip', clipId: clip.id, newClipId: crypto.randomUUID(), startBeat })
@@ -781,7 +795,6 @@ export function createStudio() {
       dispatch({ type: 'addNoteClip', trackId, clip })
       if (findClip(state.project, clip.id)) selectClip(clip.id)
     },
-    /** Changes with the same gesture number are undone together. */
     /**
      * Changes with the same gesture number are one undo step. With the same name they are too, if they follow
      * each other quickly, as when a key is held.

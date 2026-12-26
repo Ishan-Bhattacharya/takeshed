@@ -310,3 +310,37 @@ test('keys pressed during a drag change nothing more', async ({ page }) => {
   await page.mouse.up()
   expect(await notes(page)).toEqual([[62, 1, 1]])
 })
+
+test('Ctrl+D copies the clip shown here, even with nothing selected', async ({ page }) => {
+  await setNotes(page, [[60, 0, 1]])
+  await page.evaluate(async (path) => ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().selectClip(null), STUDIO)
+  await roll(page).focus()
+  await page.keyboard.press('Control+d')
+  await expect(clipOptions(page)).toHaveCount(2)
+  await expect(roll(page).getByRole('option')).toHaveCount(1)
+})
+
+test('Alt and the side arrows change the length, for keyboards without brackets', async ({ page }) => {
+  await setNotes(page, [[60, 0, 1]])
+  await roll(page).focus()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Alt+ArrowRight')
+  expect(await notes(page)).toEqual([[60, 0, 1.25]])
+  await page.keyboard.press('Alt+ArrowLeft')
+  await page.keyboard.press('Alt+ArrowLeft')
+  expect(await notes(page)).toEqual([[60, 0, 0.75]])
+  // Elsewhere these leave the page, which would be a shock here.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+ArrowLeft')
+  await expect(roll(page)).toBeVisible()
+})
+
+test('shortening the pattern keeps the cursor where notes can be heard', async ({ page }) => {
+  await setNotes(page, [], 2)
+  await roll(page).focus()
+  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight')
+  await panel(page).getByRole('combobox', { name: 'Pattern' }).selectOption('1')
+  await roll(page).focus()
+  await page.keyboard.press('Enter')
+  expect(await notes(page)).toEqual([[60, 3.75, 0.25]])
+})

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { button, importFiles, position, storedFiles, tone } from './helpers'
+import { addTrack, button, importFiles, position, storedFiles, tone } from './helpers'
 
 const broken = { name: 'broken.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not audio') }
 
@@ -212,4 +212,38 @@ test("a removed track's audio is kept for undo, and deleted on the next open", a
   await expect(button(page, 'Remove keep')).toBeVisible()
   await expect.poll(async () => Object.keys(await storedFiles(page)).length).toBe(1)
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+/** Makes the browser report that it ran out of sound, as it does when the effects are too much for the computer. */
+const reportGaps = (page: Page) =>
+  page.evaluate(() => {
+    const gaps = { underrunEvents: 0, underrunDuration: 0 }
+    Object.defineProperty(AudioContext.prototype, 'playbackStats', { get: () => gaps, configurable: true })
+    setInterval(() => {
+      gaps.underrunEvents++
+      gaps.underrunDuration += 0.05
+    }, 50)
+  })
+
+test('gaps because the song is too heavy are explained, once', async ({ page }) => {
+  await page.goto('/')
+  await importFiles(page, [tone('tone.wav', 5)])
+  await expect(button(page, 'Remove tone')).toBeVisible()
+  await reportGaps(page)
+  await button(page, 'Play').click()
+  await expect(page.getByRole('alert')).toContainText("computer can't keep up")
+  await button(page, 'Dismiss').click()
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a note played by hand says so when the browser refuses to start sound', async ({ page }) => {
+  await page.addInitScript(() => {
+    AudioContext.prototype.resume = () => Promise.reject(new DOMException('no', 'InvalidStateError'))
+    Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' })
+  })
+  await page.goto('/')
+  await addTrack(page, 'Synth')
+  await page.locator('[data-pitch="60"]').click()
+  await expect(page.getByRole('alert')).toContainText("Couldn't start audio")
 })

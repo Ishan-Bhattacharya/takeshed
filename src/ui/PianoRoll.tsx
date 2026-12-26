@@ -49,10 +49,12 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
     onPen,
     disabled,
   })
-  const [cursor, setCursor] = useState({ pitch: MIDDLE_C, beat: 0 })
+  const [placed, setCursor] = useState({ pitch: MIDDLE_C, beat: 0 })
   const length = patternBeats(pattern)
   const chosen = pattern.notes.filter(({ id }) => selection.has(id))
   const step = pen.grid ?? KEY_BEATS_WITHOUT_GRID
+  // The pattern may have become shorter since.
+  const cursor = { ...placed, beat: Math.min(length - step, placed.beat) }
 
   // Opens around the notes, or two octaves in the middle.
   const initialPitches = useRef(clip.pattern.notes.map(({ pitch }) => pitch))
@@ -84,7 +86,12 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
       event.preventDefault()
       return setSelected(new Set(pattern.notes.map(({ id }) => id)))
     }
-    if (isCommand || event.altKey) return
+    // The brackets need a key combination of their own on many keyboards.
+    const sideways = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+    const longer = event.altKey ? sideways : { '[': -1, ']': 1 }[event.key]
+    // Otherwise the browser would leave the page.
+    if (event.altKey && sideways) event.preventDefault()
+    if (isCommand || (event.altKey && !sideways)) return
     if (event.key === 'Escape' && hasSelection) {
       event.stopPropagation()
       return setSelected(new Set())
@@ -92,6 +99,12 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
     // A drag in progress has the notes for now.
     if (disabled || isDragging) return
 
+    if (longer) {
+      if (!hasSelection) return
+      const next = resizeNotes(pattern, selection, longer * step, pen.grid ?? MIN_NOTE_BEATS)
+      onPen({ lengthBeats: next.notes.find(({ id }) => id === chosen[0]!.id)!.lengthBeats })
+      return edit(next, repeated('length'))
+    }
     const semitones = ({ ArrowUp: 1, ArrowDown: -1 }[event.key] ?? 0) * (event.shiftKey ? OCTAVE : 1)
     const beats = ({ ArrowLeft: -1, ArrowRight: 1 }[event.key] ?? 0) * step
     if (semitones || beats) {
@@ -107,12 +120,6 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
         beat: Math.min(length - step, Math.max(0, cursor.beat + beats)),
       })
       return reveal()
-    }
-    const longer = { '[': -1, ']': 1 }[event.key]
-    if (longer && hasSelection) {
-      const next = resizeNotes(pattern, selection, longer * step, pen.grid ?? MIN_NOTE_BEATS)
-      onPen({ lengthBeats: next.notes.find(({ id }) => id === chosen[0]!.id)!.lengthBeats })
-      return edit(next, repeated('length'))
     }
     if ((event.key === 'Delete' || event.key === 'Backspace') && hasSelection) {
       return edit({ ...pattern, notes: pattern.notes.filter(({ id }) => !selection.has(id)) })
@@ -233,7 +240,7 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
       </div>
       <p id="roll-keys" className="unseen">
         Arrow keys move the cursor, and Enter adds a note there or selects the one under it. With a note selected, arrow
-        keys move it, square brackets change its length and Delete removes it.
+        keys move it, square brackets or Alt with the side arrows change its length and Delete removes it.
       </p>
       <p className="unseen" aria-live="polite">
         {hasSelection ? (chosen.length === 1 ? spokenNote(chosen[0]!) : `${chosen.length} notes`) : spokenPlace(cursor.pitch, cursor.beat)}

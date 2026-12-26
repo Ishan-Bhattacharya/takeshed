@@ -29,23 +29,31 @@ export class LiveNotes {
     private readonly ctx: AudioContext,
     private readonly outFor: (trackId: Id) => AudioNode,
     private readonly sounds: Sounds,
+    /** The browser refused to start the audio. */
+    private readonly onRefused: () => void = () => {},
   ) {}
 
   on(track: Track, pitch: number): void {
     if (track.instrument?.type === 'drums') {
       // Drums ring out on their own, so there is nothing to hold.
       if (this.ctx.state === 'running') this.hit(track, pitch)
-      else void this.ctx.resume().then(() => this.hit(track, pitch))
+      else this.ctx.resume().then(() => this.hit(track, pitch), this.onRefused)
       return
     }
     const key = keyOf(track.id, pitch)
     if (this.held.has(key)) return
     this.held.set(key, null)
     if (this.ctx.state === 'running') return this.begin(key, track, pitch)
-    void this.ctx.resume().then(() => {
-      // It may have been let go while the audio was starting.
-      if (this.held.get(key) === null) this.begin(key, track, pitch)
-    })
+    this.ctx.resume().then(
+      () => {
+        // It may have been let go while the audio was starting.
+        if (this.held.get(key) === null) this.begin(key, track, pitch)
+      },
+      () => {
+        this.held.delete(key)
+        this.onRefused()
+      },
+    )
   }
 
   off(trackId: Id, pitch: number): void {
@@ -57,13 +65,6 @@ export class LiveNotes {
     const { releaseSec } = voice.track.instrument
     this.queue(voice, releaseSec)
     fadeOut(voice.gain, this.ctx.currentTime, releaseSec)
-  }
-
-  allOff(): void {
-    for (const key of [...this.held.keys()]) {
-      const { trackId, pitch } = JSON.parse(key) as { trackId: Id; pitch: number }
-      this.off(trackId, pitch)
-    }
   }
 
   private createVoice(track: Track, pitch: number): Voice {
