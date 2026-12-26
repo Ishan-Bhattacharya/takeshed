@@ -1,4 +1,4 @@
-import type { KeyboardEvent, PointerEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Studio, StudioState } from '../app/studio'
 import { findClip } from '../model/clips'
 import type { Id, Project } from '../model/project'
@@ -19,6 +19,16 @@ interface Props {
 
 /** Invisible elements over the drawn clips. They take the pointer, the keyboard focus and the names screen readers use. */
 export function ClipBoxes({ studio, state, project, onGrab }: Props) {
+  const list = useRef<HTMLDivElement>(null)
+  const { selectedClipId } = state
+  // After a split or a copy, the keyboard should act on the clip that looks selected.
+  useEffect(() => {
+    const focused = document.activeElement
+    if (!list.current!.contains(focused)) return
+    const selected = list.current!.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (selected && selected !== focused) selected.focus()
+  }, [selectedClipId])
+
   const nudge = (event: KeyboardEvent<HTMLElement>, clipId: Id) => {
     const beats = { ArrowLeft: -1, ArrowRight: 1 }[event.key] ?? 0
     const rows = { ArrowUp: -1, ArrowDown: 1 }[event.key] ?? 0
@@ -34,7 +44,7 @@ export function ClipBoxes({ studio, state, project, onGrab }: Props) {
   }
 
   return (
-    <div role="listbox" aria-label="Clips">
+    <div ref={list} role="listbox" aria-label="Clips">
       {project.tracks.flatMap((track, row) =>
         track.clips.map((clip) => {
           const startSec = beatsToSec(clip.startBeat, project.bpm)
@@ -47,7 +57,7 @@ export function ClipBoxes({ studio, state, project, onGrab }: Props) {
               role="option"
               tabIndex={0}
               aria-label={`${name}, starts at ${start}, ${clip.durationSec.toFixed(1)} seconds`}
-              aria-selected={clip.id === state.selectedClipId}
+              aria-selected={clip.id === selectedClipId}
               style={{
                 left: clip.startBeat * PX_PER_BEAT,
                 top: RULER_HEIGHT + row * ROW_HEIGHT + CLIP_INSET,

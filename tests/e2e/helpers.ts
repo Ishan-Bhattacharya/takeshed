@@ -63,3 +63,6 @@ export const fakeMicrophone = (answer: 'allow' | 'deny' = 'allow') => ({
     '--autoplay-policy=no-user-gesture-required',
   ],
 })
+
+/** The clips on the timeline, as opposed to the choices in a menu, which are options too. */
+export const clipOptions = (page: Page) => page.getByRole('listbox', { name: 'Clips' }).getByRole('option')

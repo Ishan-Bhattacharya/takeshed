@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStudio } from '../app/useStudio'
+import { EditBar } from './EditBar'
 import { InputPanel } from './InputPanel'
 import { InputStrip } from './InputStrip'
 import { Timeline } from './Timeline'
@@ -19,6 +20,12 @@ export function App() {
   const isPanelOpen = wantsPanel && state.recording === 'off'
   if (wantsPanel && state.recording !== 'off') setWantsPanel(false)
 
+  const removeSelected = useCallback(() => {
+    studio.removeSelected()
+    // The focused clip or button is gone or disabled, so keep the keyboard on the timeline.
+    board.current?.querySelector<HTMLElement>('.timeline')?.focus({ preventScroll: true })
+  }, [studio])
+
   useEffect(() => {
     if (!ready) return
     // A button reached with the keyboard keeps Space for itself; one just clicked with the mouse does not.
@@ -28,11 +35,24 @@ export function App() {
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.code === 'Tab') usingPointer = false
-      if (event.repeat || isTyping(event.target)) return
-      if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const hasCommand = event.ctrlKey || event.metaKey
+      // A menu needs plain keys, but unlike a text field it has no undo of its own.
+      if (event.repeat || (isTyping(event.target) && !(hasCommand && event.target instanceof HTMLSelectElement))) return
+      const key = event.key.toLowerCase()
+      const run = (action: () => unknown) => {
         event.preventDefault()
-        return void studio.toggleRecord()
+        action()
       }
+      if (event.altKey) return
+      if (hasCommand) {
+        if (key === 'z') run(event.shiftKey ? studio.redo : studio.undo)
+        if (key === 'y') run(studio.redo)
+        if (key === 'd') run(studio.duplicateSelected)
+        return
+      }
+      if (key === 'r') return run(studio.toggleRecord)
+      if (key === 's') return run(studio.splitSelected)
+      if ((key === 'delete' || key === 'backspace') && studio.getState().selectedClipId) return run(removeSelected)
       if (event.code !== 'Space') return
       if (event.target instanceof HTMLButtonElement && !usingPointer) return
       event.preventDefault()
@@ -44,7 +64,7 @@ export function App() {
       window.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [ready, studio])
+  }, [ready, removeSelected, studio])
 
   if (state.phase === 'loading') return <Notice title="Opening your project…" />
   if (state.phase === 'locked') {
@@ -87,6 +107,7 @@ export function App() {
           </button>
         </div>
       )}
+      <EditBar studio={studio} state={state} onDelete={removeSelected} />
       <div className="board" ref={board}>
         <TrackHeads studio={studio} state={state} />
         <Timeline studio={studio} state={state} board={board} />

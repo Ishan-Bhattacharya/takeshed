@@ -315,6 +315,37 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.edit button,
+.edit select {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+.edit label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.edit select {
+  color: var(--ink);
+}
+
 .board {
   position: relative;
   display: flex;

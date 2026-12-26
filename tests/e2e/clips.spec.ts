@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { button, importFiles, position, tone } from './helpers'
+import { button, clipOptions, importFiles, position, tone } from './helpers'
 
 const STUDIO = '/src/app/useStudio.ts'
 type StudioModule = typeof import('../../src/app/useStudio')
@@ -37,7 +37,7 @@ const place = (page: Page, index: number, startBeat: number, row: number) =>
 const undo = (page: Page) =>
   page.evaluate(async (path) => ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().undo(), STUDIO)
 
-const clipBox = (page: Page, name: string) => page.getByRole('option', { name: new RegExp(`^${name}`) })
+const clipBox = (page: Page, name: string) => page.getByRole('listbox', { name: 'Clips' }).getByRole('option', { name: new RegExp(`^${name}`) })
 const saved = (page: Page) => expect(page.getByText('Saved', { exact: true })).toBeVisible()
 
 /** Opens the app with one track per file. A 2 s clip is 4 beats, or 160 px, long. */
@@ -47,7 +47,7 @@ async function openWith(page: Page, ...files: [name: string, seconds: number][])
     page,
     files.map(([name, seconds]) => tone(`${name}.wav`, seconds)),
   )
-  await expect(page.getByRole('option')).toHaveCount(files.length)
+  await expect(clipOptions(page)).toHaveCount(files.length)
 }
 
 /** Presses on a clip at an x position inside it, and moves without letting go. */
@@ -228,4 +228,109 @@ test('snap is remembered', async ({ page }) => {
   await expect(clipBox(page, 'a')).toBeVisible()
   await drag(page, clipBox(page, 'a'), 80, 100)
   expect(await clips(page)).toMatchObject([{ start: 4 }])
+})
+
+const seekBeat = (page: Page, beat: number) => page.locator('.ruler').click({ position: { x: beat * BEAT, y: 15 } })
+
+test('split cuts the selected clip at the playhead', async ({ page }) => {
+  await openWith(page, ['a', 4])
+  await seekBeat(page, 2)
+  await clipBox(page, 'a').click()
+  await page.keyboard.press('s')
+  expect(await clips(page)).toMatchObject([
+    { start: 0, offset: 0, length: 1 },
+    { start: 2, offset: 1, length: 3 },
+  ])
+  // The right part is now selected and focused, so arrows move it and it can be split again.
+  await expect(clipBox(page, 'a').nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect(clipBox(page, 'a').nth(1)).toBeFocused()
+  await seekBeat(page, 5)
+  await clipBox(page, 'a').nth(1).click()
+  await button(page, 'Split').click()
+  expect((await clips(page)).map((clip) => clip.start)).toEqual([0, 2, 5])
+  await button(page, 'Undo').click()
+  await button(page, 'Undo').click()
+  expect(await clips(page)).toMatchObject([{ length: 4 }])
+  await button(page, 'Redo').click()
+  expect(await clips(page)).toHaveLength(2)
+})
+
+test('split is unavailable when the playhead is outside the clip, and follows playback', async ({ page }) => {
+  await openWith(page, ['a', 4])
+  await expect(button(page, 'Split')).toBeDisabled()
+  await place(page, 0, 2, 0)
+  await clipBox(page, 'a').click()
+  await expect(button(page, 'Split')).toBeDisabled()
+  await page.keyboard.press('s')
+  expect(await clips(page)).toHaveLength(1)
+  await button(page, 'Play').click()
+  await expect(button(page, 'Split')).toBeEnabled()
+})
+
+test('duplicating twice makes a loop', async ({ page }) => {
+  await openWith(page, ['a', 1.9])
+  await clipBox(page, 'a').click()
+  await page.keyboard.press('Control+d')
+  await button(page, 'Duplicate').click()
+  expect((await clips(page)).map((clip) => clip.start)).toEqual([0, 4, 8])
+})
+
+test('delete removes the clip, and undo brings it back', async ({ page }) => {
+  await openWith(page, ['a', 2])
+  await expect(button(page, 'Delete')).toBeDisabled()
+  await clipBox(page, 'a').click()
+  await page.keyboard.press('Delete')
+  expect(await clips(page)).toEqual([])
+  await expect(page.getByRole('slider', { name: 'Playhead' })).toBeFocused()
+  await page.keyboard.press('Control+z')
+  expect(await clips(page)).toHaveLength(1)
+  await page.keyboard.press('Control+Shift+z')
+  expect(await clips(page)).toEqual([])
+  await page.keyboard.press('Control+z')
+  await page.keyboard.press('Control+y')
+  expect(await clips(page)).toEqual([])
+})
+
+test('shortcuts leave text fields alone', async ({ page }) => {
+  await openWith(page, ['a', 4])
+  await seekBeat(page, 2)
+  await clipBox(page, 'a').click()
+  const name = page.getByLabel('Project name')
+  await name.fill('Song')
+  await name.press('Backspace')
+  await name.press('s')
+  await expect(name).toHaveValue('Sons')
+  await name.press('Delete')
+  await name.press('Control+z')
+  expect(await clips(page)).toMatchObject([{ length: 4 }])
+  await expect(clipOptions(page)).toHaveCount(1)
+})
+
+test('the snap menu changes where clips land', async ({ page }) => {
+  await openWith(page, ['a', 2])
+  await expect(page.getByLabel('Snap')).toHaveValue('1')
+  await page.getByLabel('Snap').selectOption('Bar')
+  await drag(page, clipBox(page, 'a'), 80, 100)
+  expect(await clips(page)).toMatchObject([{ start: 4 }])
+  await page.getByLabel('Snap').focus()
+  await page.keyboard.press('Control+z')
+  expect(await clips(page)).toMatchObject([{ start: 0 }])
+  await page.keyboard.press('Control+y')
+  await page.getByLabel('Snap').selectOption('Off')
+  await drag(page, clipBox(page, 'a'), 80, 14)
+  expect(await clips(page)).toMatchObject([{ start: 4.35 }])
+})
+
+test('space plays while a clip has focus', async ({ page }) => {
+  await openWith(page, ['a', 4])
+  await clipBox(page, 'a').focus()
+  await page.keyboard.press('Space')
+  await expect(button(page, 'Stop')).toBeVisible()
+})
+
+test('the edit bar fits a small window', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await openWith(page, ['a', 2])
+  const bar = page.getByRole('toolbar', { name: 'Edit' })
+  expect(await bar.evaluate((e) => [e.scrollWidth - e.clientWidth, e.clientHeight <= 44])).toEqual([0, true])
 })

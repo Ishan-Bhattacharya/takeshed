@@ -3,9 +3,9 @@
 An original recording studio that runs in the browser. Projects and audio stay on your device;
 there is no server and no account.
 
-Working now (stages 1 and 2): import audio files, record from a microphone in time with a
-metronome and other tracks, change tempo, and have the project saved automatically. Clip editing,
-mixing, export, drums and synth come in later stages. See `docs/superpowers/specs/2026-12-26-studio-design.md`.
+Working now (stages 1 to 3): import audio files, record from a microphone in time with a
+metronome and other tracks, arrange clips with undo, change tempo, and have the project saved
+automatically. Mixing, export, drums and synth come in later stages. See `docs/superpowers/specs/2026-12-26-studio-design.md`.
 
 ## Run it
 
@@ -25,6 +25,16 @@ line takes up with the beat on your equipment, open Input settings and use Check
 
 Audio is stored uncompressed: about 12 MB a minute for a recording, 23 MB a minute for stereo files.
 If the browser closes during a take, reopen Tapeyard and the take is put back.
+
+## Edit
+
+- Drag a clip to move it, also onto another track. Drag an edge to trim it. Hold Alt to ignore Snap.
+- Click the ruler to place the playhead, then press S to split the selected clip there.
+- Ctrl+D duplicates, Delete deletes, and the arrow keys move the selected clip.
+- Ctrl+Z undoes and Ctrl+Shift+Z redoes, until the page is closed.
+
+Editing never changes the audio itself. Where clips overlap, the one edited last is heard. Audio clips
+are not stretched, so settle the tempo before splitting them.
 
 ## Check it
 

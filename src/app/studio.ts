@@ -1,10 +1,11 @@
 import { listInputs, openMicrophone, type Microphone } from '../engine/microphone'
 import { Transport } from '../engine/transport'
-import { findClip } from '../model/clips'
+import { clipEndBeat, findClip } from '../model/clips'
 import { applyCommand, type Command } from '../model/commands'
 import { emptyHistory, record, redo, undo, type History, type Step } from '../model/history'
 import { createProject, usedAssetIds, type Id, type Project } from '../model/project'
-import type { Grid } from '../model/snap'
+import { nextGridBeat, type Grid } from '../model/snap'
+import { secToBeats } from '../model/time'
 import { createOpfsAssetStore } from '../storage/assetStore'
 import { createAutosave, type SaveStatus } from '../storage/autosave'
 import { createPcmStore, SAMPLE_RATE } from '../storage/pcmStore'
@@ -435,6 +436,16 @@ export function createStudio() {
     update({ isPlaying: transport.isPlaying, revealCount: state.revealCount + (transport.isPlaying ? 1 : 0) })
   }
 
+  function selectClip(selectedClipId: Id | null): void {
+    if (selectedClipId !== state.selectedClipId) update({ selectedClipId })
+  }
+
+  /** Runs an edit that makes a clip, and selects that clip if it was made. */
+  function dispatchNewClip(command: Command & { newClipId: Id }): void {
+    dispatch(command)
+    if (findClip(state.project, command.newClipId)) selectClip(command.newClipId)
+  }
+
   void open()
 
   return {
@@ -448,8 +459,21 @@ export function createStudio() {
     dispatch,
     undo: () => step(undo),
     redo: () => step(redo),
-    selectClip(selectedClipId: Id | null) {
-      if (selectedClipId !== state.selectedClipId) update({ selectedClipId })
+    selectClip,
+    splitSelected() {
+      const clipId = state.selectedClipId
+      const beat = secToBeats(transport.positionSec, state.project.bpm)
+      if (clipId) dispatchNewClip({ type: 'splitClip', clipId, beat, newClipId: crypto.randomUUID() })
+    },
+    /** The copy starts on the first grid line after the clip, so that repeating this makes a loop. */
+    duplicateSelected() {
+      const clip = findClip(state.project, state.selectedClipId)?.clip
+      if (!clip) return
+      const startBeat = nextGridBeat(clipEndBeat(clip, state.project.bpm), state.snap)
+      dispatchNewClip({ type: 'duplicateClip', clipId: clip.id, newClipId: crypto.randomUUID(), startBeat })
+    },
+    removeSelected() {
+      if (state.selectedClipId) dispatch({ type: 'removeClip', clipId: state.selectedClipId })
     },
     setSnap(snap: Grid) {
       saveSettings({ ...loadSettings(), snap })

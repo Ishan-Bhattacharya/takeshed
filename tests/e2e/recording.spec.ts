@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { button, fakeMicrophone, storedFiles } from './helpers'
+import { button, clipOptions, fakeMicrophone, storedFiles } from './helpers'
 
 test.use({ launchOptions: fakeMicrophone() })
 
@@ -397,7 +397,7 @@ test('starting a take cancels a drag', async ({ page }) => {
   await page.goto('/')
   await expect(record(page)).toBeVisible()
   await recordFor(page, 1000)
-  const clip = page.getByRole('option')
+  const clip = clipOptions(page)
   const box = (await clip.boundingBox())!
   const name = await clip.getAttribute('aria-label')
   await page.mouse.move(box.x + 20, box.y + 20)
@@ -411,4 +411,20 @@ test('starting a take cancels a drag', async ({ page }) => {
   await page.keyboard.press('r')
   await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
   await expect(clip).toHaveAttribute('aria-label', name!)
+})
+
+test('editing is unavailable during a take', async ({ page }) => {
+  await page.goto('/')
+  await expect(record(page)).toBeVisible()
+  await recordFor(page, 1000)
+  await clipOptions(page).click()
+  await expect(button(page, 'Delete')).toBeEnabled()
+  await record(page).click()
+  await expect(status(page)).toHaveText(/^Recording/)
+  for (const name of ['Undo', 'Redo', 'Split', 'Duplicate', 'Delete']) await expect(button(page, name)).toBeDisabled()
+  await expect(page.getByLabel('Snap')).toBeDisabled()
+  await clipOptions(page).first().focus()
+  await page.keyboard.press('Delete')
+  await page.keyboard.press('ArrowRight')
+  expect(await undoState(page)).toMatchObject({ clips: 1 })
 })
