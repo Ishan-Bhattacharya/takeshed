@@ -50,3 +50,40 @@ test('project end is the end of the last clip', () => {
   expect(projectEndSec(p)).toBe(5)
   expect(projectEndSec(createProject())).toBe(0)
 })
+
+const clip = (id: string, startBeat: number, durationSec: number) => ({
+  id,
+  assetId: id,
+  startBeat,
+  offsetSec: 1,
+  durationSec,
+})
+const withClips = (...tracks: ReturnType<typeof clip>[][]): Project => ({
+  ...p,
+  tracks: tracks.map((clips, i) => ({ id: `t${i}`, name: '', color: '', clips })),
+})
+
+test('a later clip on the same track covers earlier ones', () => {
+  const project = withClips([clip('old', 0, 10), clip('new', 8, 2)])
+  const before = structuredClone(project)
+  const heard = planClips(project, 0).sort((a, b) => a.delaySec - b.delaySec)
+  expect(heard.map((c) => [c.assetId, c.delaySec, c.offsetSec, c.durationSec])).toEqual([
+    ['old', 0, 1, 4],
+    ['new', 4, 1, 2],
+    ['old', 6, 7, 4],
+  ])
+  expect(project).toEqual(before)
+})
+
+test('a fully covered clip is silent, and starting inside a cover works', () => {
+  expect(planClips(withClips([clip('old', 2, 1), clip('new', 0, 5)]), 0).map((c) => c.assetId)).toEqual(['new'])
+  const heard = planClips(withClips([clip('old', 0, 10), clip('new', 8, 2)]), 5)
+  expect(heard.map((c) => [c.assetId, c.delaySec, c.offsetSec]).sort()).toEqual([
+    ['new', 0, 2],
+    ['old', 1, 7],
+  ])
+})
+
+test('clips on different tracks never cover each other', () => {
+  expect(planClips(withClips([clip('a', 0, 10)], [clip('b', 8, 2)]), 0)).toHaveLength(2)
+})

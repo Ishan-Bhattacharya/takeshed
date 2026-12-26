@@ -52,3 +52,16 @@ test('removing a track keeps its asset', () => {
 test('renaming changes only the name', () => {
   expect(applyCommand(withClip, { type: 'renameProject', name: 'Demo' })).toEqual({ ...withClip, name: 'Demo' })
 })
+
+test('an empty track can be added, then given a clip', () => {
+  const track = { id: 't2', name: 'Recording 1', color: '#2f7f79', clips: [] }
+  const asset = { id: 'a2', name: 'Recording 1', durationSec: 2, channels: 1 }
+  const clip = { id: 'c2', assetId: 'a2', startBeat: 8, offsetSec: 0.5, durationSec: 1.5 }
+  const empty = applyCommand(withClip, { type: 'addEmptyTrack', track })
+  const next = applyCommand(empty, { type: 'addClip', trackId: 't2', clip, asset })
+  expect(next.tracks.map((t) => t.clips.length)).toEqual([1, 1])
+  expect(next.tracks[1]!.clips).toEqual([clip])
+  expect(next.assets.a2).toEqual(asset)
+  expect(empty.tracks[1]!.clips).toEqual([])
+  expect(applyCommand(empty, { type: 'addClip', trackId: 'gone', clip, asset })).toBe(empty)
+})

@@ -1,4 +1,4 @@
-import type { AudioAsset, Id, Project, Track } from './project'
+import type { AudioAsset, AudioClip, Id, Project, Track } from './project'
 
 export const MIN_BPM = 40
 export const MAX_BPM = 240
@@ -7,6 +7,8 @@ export type Command =
   | { type: 'renameProject'; name: string }
   | { type: 'setTempo'; bpm: number }
   | { type: 'addAudioTrack'; track: Track; asset: AudioAsset }
+  | { type: 'addEmptyTrack'; track: Track }
+  | { type: 'addClip'; trackId: Id; clip: AudioClip; asset: AudioAsset }
   | { type: 'removeTrack'; trackId: Id }
 
 export function applyCommand(project: Project, command: Command): Project {
@@ -20,6 +22,17 @@ export function applyCommand(project: Project, command: Command): Project {
       return {
         ...project,
         tracks: [...project.tracks, command.track],
+        assets: { ...project.assets, [command.asset.id]: command.asset },
+      }
+    case 'addEmptyTrack':
+      return { ...project, tracks: [...project.tracks, command.track] }
+    case 'addClip':
+      if (!project.tracks.some((track) => track.id === command.trackId)) return project
+      return {
+        ...project,
+        tracks: project.tracks.map((track) =>
+          track.id === command.trackId ? { ...track, clips: [...track.clips, command.clip] } : track,
+        ),
         assets: { ...project.assets, [command.asset.id]: command.asset },
       }
     case 'removeTrack':
