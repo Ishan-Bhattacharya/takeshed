@@ -1,26 +1,4 @@
-import type { Id } from '../model/project'
-import type { PlannedClip } from './plan'
-
 const CLICK_SEC = 0.03
-
-/** Works on any context, so an offline export can share it. A clip with no buffer is skipped. */
-export function scheduleClips(
-  ctx: BaseAudioContext,
-  out: AudioNode,
-  planned: PlannedClip[],
-  buffers: Map<Id, AudioBuffer>,
-  startAt: number,
-): AudioBufferSourceNode[] {
-  return planned.flatMap((clip) => {
-    const buffer = buffers.get(clip.assetId)
-    if (!buffer) return []
-    const source = ctx.createBufferSource()
-    source.buffer = buffer
-    source.connect(out)
-    source.start(startAt + clip.delaySec, clip.offsetSec, clip.durationSec)
-    return [source]
-  })
-}
 
 export function scheduleClick(ctx: BaseAudioContext, out: AudioNode, at: number, accent: boolean): void {
   const osc = ctx.createOscillator()

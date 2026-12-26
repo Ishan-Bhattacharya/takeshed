@@ -1,12 +1,13 @@
-import type { Id, Project } from '../model/project'
+import type { Project } from '../model/project'
 import { beatsToSec, secToBeats } from '../model/time'
 import { planClicks, planClips } from './plan'
-import { scheduleClick, scheduleClips } from './schedule'
+import { scheduleClick } from './schedule'
+import { StreamPlayer, type ReadAudio } from './streamPlayer'
 
 const START_DELAY_SEC = 0.05
 // Long enough to ride out a busy page. Stopping silences whatever is already queued.
 const CLICK_LOOKAHEAD_SEC = 0.3
-const CLICK_TIMER_MS = 25
+const TIMER_MS = 25
 
 export class Transport {
   private project: Project | null = null
@@ -15,16 +16,20 @@ export class Transport {
   private metronomeOn = false
   /** Where playback last started from, or where it is parked. */
   private anchorSec = 0
-  /** Audio-clock time at which anchorSec is heard. */
+  /** Audio-clock time at which anchorSec is heard. Infinity while the first audio is still loading. */
   private startedAt = 0
+  /** Changes on every start and stop, so that a slow load can tell it is out of date. */
+  private run = 0
+  private countInTimes: number[] = []
   private clicksPlannedToSec = 0
-  private sources: AudioBufferSourceNode[] = []
+  private player: StreamPlayer | null = null
   private clickOut: GainNode | null = null
   private timer: ReturnType<typeof setInterval> | undefined
 
   constructor(
     private readonly ctx: AudioContext,
-    private readonly buffers: Map<Id, AudioBuffer>,
+    private readonly read: ReadAudio,
+    private readonly onDropout: () => void,
   ) {}
 
   get isPlaying(): boolean {
@@ -34,6 +39,10 @@ export class Transport {
   get positionSec(): number {
     if (!this.playing) return this.anchorSec
     return this.anchorSec + Math.max(0, this.ctx.currentTime - this.startedAt)
+  }
+
+  get startedAtSec(): number {
+    return this.startedAt
   }
 
   /** Keeps the current beat when the tempo changes, playing or not. */
@@ -47,13 +56,14 @@ export class Transport {
     this.moveTo(tempoChanged ? beatsToSec(secToBeats(position, previous.bpm), project.bpm) : position)
   }
 
-  async play(): Promise<void> {
+  /** Resolves once sound is scheduled. The count-in holds the position and always clicks. */
+  async play({ countInBeats = 0 } = {}): Promise<void> {
     if (this.playing || this.starting || !this.project) return
     this.starting = true
     try {
       if (this.ctx.state !== 'running') await this.ctx.resume()
       // stop() may have been called while the context was resuming.
-      if (this.starting) this.startAudio()
+      if (this.starting) await this.startAudio(countInBeats)
     } finally {
       this.starting = false
     }
@@ -73,8 +83,9 @@ export class Transport {
   setMetronome(on: boolean): void {
     if (on === this.metronomeOn) return
     this.metronomeOn = on
-    if (!this.playing) return
+    if (!this.clickOut) return
     this.replaceClickOut()
+    this.queueCountIn()
     this.clicksPlannedToSec = this.positionSec
     this.queueClicks()
   }
@@ -83,36 +94,55 @@ export class Transport {
     const wasPlaying = this.playing
     if (wasPlaying) this.stopAudio()
     this.anchorSec = sec
-    if (wasPlaying) this.startAudio()
+    if (wasPlaying) void this.startAudio()
   }
 
-  private startAudio(): void {
+  private async startAudio(countInBeats = 0): Promise<void> {
     if (!this.project) return
-    this.startedAt = this.ctx.currentTime + START_DELAY_SEC
-    this.clicksPlannedToSec = this.anchorSec
-    this.sources = scheduleClips(
-      this.ctx,
-      this.ctx.destination,
-      planClips(this.project, this.anchorSec),
-      this.buffers,
-      this.startedAt,
-    )
-    this.replaceClickOut()
+    const run = ++this.run
+    const player = new StreamPlayer(this.ctx, this.ctx.destination, this.read, this.onDropout)
+    this.player = player
+    this.startedAt = Infinity
     this.playing = true
-    this.queueClicks()
-    this.timer = setInterval(() => this.queueClicks(), CLICK_TIMER_MS)
+    await player.prepare(planClips(this.project, this.anchorSec))
+    if (run !== this.run) return
+
+    const { bpm } = this.project
+    const { sampleRate, currentTime } = this.ctx
+    const startAt = currentTime + START_DELAY_SEC + beatsToSec(countInBeats, bpm)
+    this.startedAt = Math.round(startAt * sampleRate) / sampleRate
+    this.countInTimes = Array.from(
+      { length: countInBeats },
+      (_, i) => this.startedAt - beatsToSec(countInBeats - i, bpm),
+    )
+    this.clicksPlannedToSec = this.anchorSec
+    player.start(this.startedAt)
+    this.replaceClickOut()
+    this.queueCountIn()
+    this.tick()
+    this.timer = setInterval(() => this.tick(), TIMER_MS)
   }
 
   private stopAudio(): void {
+    this.run++
     clearInterval(this.timer)
-    for (const source of this.sources) {
-      source.stop()
-      source.disconnect()
-    }
-    this.sources = []
+    this.player?.stop()
+    this.player = null
+    this.countInTimes = []
     this.clickOut?.disconnect()
     this.clickOut = null
     this.playing = false
+  }
+
+  private tick(): void {
+    void this.player?.pump()
+    this.queueClicks()
+  }
+
+  private queueCountIn(): void {
+    this.countInTimes.forEach((at, i) => {
+      if (at >= this.ctx.currentTime) scheduleClick(this.ctx, this.clickOut!, at, i % this.project!.beatsPerBar === 0)
+    })
   }
 
   /** Swapping the output silences any clicks already queued on the old one. */
