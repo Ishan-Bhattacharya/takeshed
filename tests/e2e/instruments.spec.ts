@@ -137,9 +137,9 @@ test('the editor stays open when the playhead is moved', async ({ page }) => {
 
 test('a longer pattern makes a one-pattern clip longer too', async ({ page }) => {
   await addTrack(page, 'Synth')
-  await notesPanel(page).getByLabel('Pattern').selectOption('2')
+  await notesPanel(page).getByRole('combobox', { name: 'Pattern' }).selectOption('2')
   await expect(clipOptions(page)).toHaveAccessibleName('Synth, 2 bar pattern, starts at 1.1, lasts 2 bars')
-  await notesPanel(page).getByLabel('Pattern').selectOption('1')
+  await notesPanel(page).getByRole('combobox', { name: 'Pattern' }).selectOption('1')
   await expect(clipOptions(page)).toHaveAccessibleName('Synth, 1 bar pattern, starts at 1.1, lasts 2 bars')
 })
 

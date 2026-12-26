@@ -229,5 +229,5 @@ export function usePianoRoll({ studio, state, trackId, clip, surface, pen, onPen
   }
 
   const box = live?.kind === 'box' ? { from: live.from, to: live.to } : null
-  return { pattern, selection, setSelected, box, onPointerDown, play }
+  return { pattern, selection, setSelected, box, isDragging: isActive, onPointerDown, play }
 }

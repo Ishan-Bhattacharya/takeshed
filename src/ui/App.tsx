@@ -5,15 +5,12 @@ import { EffectsPanel } from './EffectsPanel'
 import { ExportDialog } from './ExportDialog'
 import { InputPanel } from './InputPanel'
 import { InputStrip } from './InputStrip'
+import { isTyping } from './isTyping'
 import { MixerPanel } from './MixerPanel'
 import { NotesPanel } from './NotesPanel'
 import { Timeline } from './Timeline'
 import { TrackHeads } from './TrackHeads'
 import { TransportBar } from './TransportBar'
-
-/** A slider only needs the arrow, Home, End and Page keys. */
-const isTyping = (target: EventTarget | null) =>
-  (target instanceof HTMLInputElement && target.type !== 'range') || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
 export function App() {
   const { studio, state } = useStudio()

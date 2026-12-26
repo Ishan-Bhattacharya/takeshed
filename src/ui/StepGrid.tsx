@@ -153,14 +153,10 @@ export function StepGrid({ studio, state, track, clip, disabled }: Props) {
         return
       case 'Delete':
       case 'Backspace':
-        // Meant for the step, so it must not reach the clip.
-        event.stopPropagation()
         event.preventDefault()
         if (!isName) set([cursor], null, newGesture())
         return
     }
-    // Splitting is for the timeline.
-    if (event.key.toLowerCase() === 's') event.stopPropagation()
   }
 
   return (

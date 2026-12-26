@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type KeyboardEvent } from 'react'
 import type { Studio, StudioState } from '../app/studio'
 import {
   defaultInstrument,
@@ -19,6 +19,7 @@ import { isNoteClip, type Id, type Track } from '../model/project'
 import { secToBeats } from '../model/time'
 import { formatSec, formatShare } from './mixFormat'
 import { PianoRoll } from './PianoRoll'
+import { PlayKeys } from './PlayKeys'
 import { Slider } from './Slider'
 import { StepGrid } from './StepGrid'
 import type { Pen } from './usePianoRoll'
@@ -53,7 +54,13 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
     studio.addNoteClip(track.id, secToBeats(studio.transport.positionSec, state.project.bpm) + 1e-6)
   }
   return (
-    <section className="drawer notes" aria-label="Notes">
+    <section
+      className="drawer notes"
+      aria-label="Notes"
+      // Takes the focus when something here that can't is clicked, so that the keys below stay here too.
+      tabIndex={-1}
+      onKeyDown={keepFromClip}
+    >
       <div className="notes-bar">
         <h2 style={{ borderLeftColor: track.color }}>{track.name}</h2>
         {clip && <span className="notes-clip">Clip at bar {Math.floor(clip.startBeat / state.project.beatsPerBar) + 1}</span>}
@@ -80,6 +87,10 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
           </label>
         )}
         <SoundSettings studio={studio} trackId={track.id} instrument={track.instrument} disabled={disabled} />
+        {/* A synth has it beside the notes, where there is room. */}
+        {track.instrument.type === 'drums' && (
+          <PlayKeys studio={studio} trackId={track.id} type="drums" disabled={state.isCalibrating} />
+        )}
       </div>
       {clip && track.instrument.type === 'drums' && (
         <StepGrid key={clip.id} studio={studio} state={state} track={track} clip={clip} disabled={disabled} />
@@ -99,6 +110,12 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
       {!clip && <p>This track has no clips. Press New clip, or double-click its lane.</p>}
     </section>
   )
+}
+
+/** Someone working on notes doesn't expect these keys to delete or split the whole clip. */
+function keepFromClip(event: KeyboardEvent): void {
+  const isPlain = !(event.ctrlKey || event.metaKey || event.altKey)
+  if (isPlain && ['Delete', 'Backspace', 's', 'S'].includes(event.key)) event.stopPropagation()
 }
 
 /** Clicking the timeline clears the selection, so the clip chosen last stays open. */

@@ -5,6 +5,7 @@ import { HIGHEST, LOWEST, MIN_NOTE_BEATS, NORMAL, patternBeats, type NoteClip, t
 import type { Id, Track } from '../model/project'
 import type { Grid } from '../model/snap'
 import { formatShare } from './mixFormat'
+import { PlayKeys } from './PlayKeys'
 import { Slider } from './Slider'
 import { PITCHES, usePianoRoll, type Pen } from './usePianoRoll'
 import { usePlayingBeat } from './usePlayingBeat'
@@ -36,7 +37,7 @@ interface Props {
 export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
-  const { pattern, selection, setSelected, box, onPointerDown, play } = usePianoRoll({
+  const { pattern, selection, setSelected, box, isDragging, onPointerDown, play } = usePianoRoll({
     studio,
     state,
     trackId: track.id,
@@ -80,10 +81,12 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: 
       return setSelected(new Set(pattern.notes.map(({ id }) => id)))
     }
     if (isCommand || event.altKey) return
-    // These belong to the notes here, and must not reach the clip.
-    if (['Delete', 'Backspace', 's', 'S'].includes(event.key)) event.stopPropagation()
-    if (event.key === 'Escape') return setSelected(new Set())
-    if (disabled) return
+    if (event.key === 'Escape' && hasSelection) {
+      event.stopPropagation()
+      return setSelected(new Set())
+    }
+    // A drag in progress has the notes for now.
+    if (disabled || isDragging) return
 
     const semitones = ({ ArrowUp: 1, ArrowDown: -1 }[event.key] ?? 0) * (event.shiftKey ? OCTAVE : 1)
     const beats = ({ ArrowLeft: -1, ArrowRight: 1 }[event.key] ?? 0) * step
@@ -164,7 +167,7 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, disabled }: 
             if (hasSelection) studio.setPattern(clip.id, { ...pattern, notes }, drag)
           }}
         />
-        <span className="roll-help">Click to add a note, double-click to remove it. Shift+drag selects several.</span>
+        <PlayKeys studio={studio} trackId={track.id} type="synth" disabled={state.isCalibrating} />
       </div>
       <div className="roll-scroll" ref={scroller}>
         <PianoKeys studio={studio} trackId={track.id} disabled={disabled} />

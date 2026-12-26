@@ -91,7 +91,7 @@ test('steps changed while playing are heard without a gap', async ({ page }) => 
 })
 
 test('the keyboard alone can make a beat', async ({ page }) => {
-  await notesPanel(page).getByLabel('Kit').focus()
+  await notesPanel(page).getByRole('button', { name: 'Play with keyboard' }).focus()
   await page.keyboard.press('Tab')
   await expect(cell(page, 'Kick', 1)).toBeFocused()
   await page.keyboard.press('Enter')
@@ -127,8 +127,8 @@ test('Delete, S and Space in the grid never remove or split the clip', async ({ 
 
 test('two and four bar patterns, and shortening one', async ({ page }) => {
   await cell(page, 'Kick', 1).click()
-  await expect(notesPanel(page).getByLabel('Pattern').getByRole('option')).toHaveText(['1 bar', '2 bars', '4 bars'])
-  await notesPanel(page).getByLabel('Pattern').selectOption('4')
+  await expect(notesPanel(page).getByRole('combobox', { name: 'Pattern' }).getByRole('option')).toHaveText(['1 bar', '2 bars', '4 bars'])
+  await notesPanel(page).getByRole('combobox', { name: 'Pattern' }).selectOption('4')
   await notesPanel(page).getByRole('button', { name: 'Bar 3' }).click()
   await cell(page, 'Snare', 5, 3).click()
   await cell(page, 'Snare', 16, 3).focus()
@@ -136,7 +136,7 @@ test('two and four bar patterns, and shortening one', async ({ page }) => {
   await expect(cell(page, 'Snare', 1, 4)).toBeFocused()
   await page.keyboard.press('Enter')
   expect(await notes(page)).toEqual([[0, 0, 0.7], [1, 9, 0.7], [1, 12, 0.7]])
-  await notesPanel(page).getByLabel('Pattern').selectOption('1')
+  await notesPanel(page).getByRole('combobox', { name: 'Pattern' }).selectOption('1')
   expect(await notes(page)).toEqual([[0, 0, 0.7]])
   await expect(cell(page, 'Kick', 1)).toHaveAccessibleName('Kick, step 1, on')
   await button(page, 'Undo').click()

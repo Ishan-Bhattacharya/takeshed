@@ -799,6 +799,9 @@ button:disabled {
   display: flex;
   flex-direction: column;
 }
+.notes:focus {
+  outline: none;
+}
 .notes > p {
   margin: 0;
   padding: 14px 16px;
@@ -835,6 +838,7 @@ button:disabled {
 }
 .notes-bar button,
 .notes-bar select,
+.roll-bar button,
 .roll-bar select {
   height: 28px;
   padding: 0 10px;
@@ -844,6 +848,12 @@ button:disabled {
   color: var(--ink);
   font: inherit;
   white-space: nowrap;
+}
+.notes-bar .play-keys[aria-pressed='true'],
+.roll-bar .play-keys[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
 }
 .notes-bar label,
 .roll-bar label {

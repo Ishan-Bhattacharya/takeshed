@@ -129,7 +129,7 @@ test('notes edited while playing are heard without a gap or a stuck note', async
 })
 
 test('the keyboard alone can write a tune', async ({ page }) => {
-  await panel(page).getByRole('slider', { name: 'Loudness' }).focus()
+  await panel(page).getByRole('button', { name: 'Play with keyboard' }).focus()
   await page.keyboard.press('Tab')
   await expect(roll(page)).toBeFocused()
   // Two notes, one after the other, starting at middle C.
@@ -256,4 +256,35 @@ test('nothing can be drawn during a take', async ({ page }) => {
   await page.mouse.click(...(await at(page, 60, 1)))
   await button(page, 'Record').click()
   expect(await notes(page)).toEqual([])
+})
+
+test('Delete and S elsewhere in the panel never touch the clip', async ({ page }) => {
+  await setNotes(page, [[60, 0, 1]])
+  await page.locator('.ruler').click({ position: { x: 80, y: 5 } })
+  await clipOptions(page).click({ position: { x: 20, y: 30 } })
+  await noteBox(page, 'C4').click()
+  const places = [
+    panel(page).locator('[data-pitch="60"]'),
+    panel(page).getByRole('slider', { name: 'Loudness' }),
+    panel(page).getByRole('heading'),
+  ]
+  for (const place of places) {
+    await place.click()
+    for (const key of ['Delete', 's']) await page.keyboard.press(key)
+    await expect(clipOptions(page)).toHaveCount(1)
+  }
+  // From the timeline they still work.
+  await clipOptions(page).click({ position: { x: 20, y: 30 } })
+  await page.keyboard.press('s')
+  await expect(clipOptions(page)).toHaveCount(2)
+})
+
+test('keys pressed during a drag change nothing more', async ({ page }) => {
+  await setNotes(page, [[60, 0, 1]])
+  await page.mouse.move(...(await at(page, 60, 0.5)))
+  await page.mouse.down()
+  await page.mouse.move(...(await at(page, 62, 1.5)), { steps: 4 })
+  for (const key of ['ArrowUp', 'Delete', ']', 'Enter']) await page.keyboard.press(key)
+  await page.mouse.up()
+  expect(await notes(page)).toEqual([[62, 1, 1]])
 })
