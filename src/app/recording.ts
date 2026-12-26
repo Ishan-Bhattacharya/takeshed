@@ -1,6 +1,6 @@
 import { MicrophoneError, type Microphone } from '../engine/microphone'
 import { applyCommand, type Command } from '../model/commands'
-import { usedAssetIds, type AudioAsset, type AudioClip, type Id, type Project, type Track } from '../model/project'
+import { createTrack, usedAssetIds, type AudioAsset, type AudioClip, type Id, type Project, type Track } from '../model/project'
 import { secToBeats } from '../model/time'
 import { SAMPLE_RATE, type PcmStore } from '../storage/pcmStore'
 import type { TakeJournal, TakeNote } from '../storage/takeJournal'
@@ -83,12 +83,12 @@ function clipFrom(frames: number, offsetSec: number) {
   return durationSec >= MIN_TAKE_SEC ? { offsetSec, durationSec } : null
 }
 
-const newTrack = (project: Project, name: string): Track => ({
-  id: crypto.randomUUID(),
-  name,
-  color: TRACK_COLORS[project.tracks.length % TRACK_COLORS.length]!,
-  clips: [],
-})
+const newTrack = (project: Project, name: string): Track =>
+  createTrack({
+    id: crypto.randomUUID(),
+    name,
+    color: TRACK_COLORS[project.tracks.length % TRACK_COLORS.length]!,
+  })
 
 function nextTakeName(project: Project): string {
   const names = [...project.tracks, ...Object.values(project.assets)].map((item) => item.name)

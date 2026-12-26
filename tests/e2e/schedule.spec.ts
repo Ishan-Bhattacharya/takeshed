@@ -48,7 +48,7 @@ test('cuts make no jump, and an unmoved split renders identically to the origina
   await page.goto('/tests/e2e/blank.html')
   const result = await page.evaluate(async () => {
     const paths = ['/src/engine/streamPlayer.ts', '/src/engine/plan.ts', '/src/model/commands.ts', '/src/model/project.ts']
-    const [{ StreamPlayer }, { planClips }, { applyCommand }, { createProject }] = (await Promise.all(
+    const [{ StreamPlayer }, { planClips }, { applyCommand }, { createProject, createTrack }] = (await Promise.all(
       paths.map((path) => import(/* @vite-ignore */ path)),
     )) as [
       typeof import('../../src/engine/streamPlayer'),
@@ -71,7 +71,7 @@ test('cuts make no jump, and an unmoved split renders identically to the origina
     const whole: Project = {
       ...createProject(),
       assets: { a: { id: 'a', name: 'a', durationSec: 4, channels: 1 } },
-      tracks: [{ id: 't', name: 't', color: '', clips: [{ id: 'c', assetId: 'a', startBeat: 1, offsetSec: 0.7, durationSec: 2.5 }] }],
+      tracks: [createTrack({ id: 't', name: 't', color: '', clips: [{ id: 'c', assetId: 'a', startBeat: 1, offsetSec: 0.7, durationSec: 2.5 }] })],
     }
     const split = applyCommand(whole, { type: 'splitClip', clipId: 'c', beat: 3.3, newClipId: 'd' })
     const apart = applyCommand(split, { type: 'moveClip', clipId: 'd', trackId: 't', startBeat: 6 })

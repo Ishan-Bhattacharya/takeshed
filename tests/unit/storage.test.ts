@@ -1,8 +1,10 @@
 import 'fake-indexeddb/auto'
 import { openDB } from 'idb'
 import { expect, test } from 'vitest'
+import { defaultTrackMix } from '../../src/model/mix'
 import { createProject, type Project } from '../../src/model/project'
-import { loadLatestProject, saveProject, UnsupportedProjectError } from '../../src/storage/projectStore'
+import { loadLatestProject, saveProject } from '../../src/storage/projectStore'
+import { UnsupportedProjectError } from '../../src/model/upgrade'
 
 const p: Project = {
   ...createProject('Demo'),
@@ -12,7 +14,7 @@ const p: Project = {
     {
       id: 't1',
       name: 'tone',
-      color: '#c8553d',
+      color: '#c8553d', mix: defaultTrackMix,
       clips: [{ id: 'c1', assetId: 'a1', startBeat: 4, offsetSec: 0, durationSec: 3 }],
     },
   ],
@@ -38,7 +40,7 @@ test('the most recently saved project wins', async () => {
 
 test('a newer format is refused, not damaged', async () => {
   const db = await openDB('tapeyard')
-  const newer = { id: 'future', savedAt: Date.now() + 60_000, project: { ...p, id: 'future', schemaVersion: 2 } }
+  const newer = { id: 'future', savedAt: Date.now() + 60_000, project: { ...p, id: 'future', schemaVersion: 3 } }
   await db.put('projects', newer)
   await expect(loadLatestProject()).rejects.toThrow(UnsupportedProjectError)
   expect(await db.get('projects', 'future')).toEqual(newer)

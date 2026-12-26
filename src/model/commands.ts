@@ -1,4 +1,5 @@
 import { applyClipCommand, type ClipCommand } from './clips'
+import { applyMixCommand, isMixCommand, type MixCommand } from './mix'
 import type { AudioAsset, AudioClip, Id, Project, Track } from './project'
 
 export const MIN_BPM = 40
@@ -12,6 +13,7 @@ export type Command =
   | { type: 'addClip'; trackId: Id; clip: AudioClip; asset: AudioAsset }
   | { type: 'removeTrack'; trackId: Id }
   | ClipCommand
+  | MixCommand
 
 export function applyCommand(project: Project, command: Command): Project {
   switch (command.type) {
@@ -41,6 +43,6 @@ export function applyCommand(project: Project, command: Command): Project {
       // The asset stays so that a removal can be undone.
       return { ...project, tracks: project.tracks.filter((track) => track.id !== command.trackId) }
     default:
-      return applyClipCommand(project, command)
+      return isMixCommand(command) ? applyMixCommand(project, command) : applyClipCommand(project, command)
   }
 }

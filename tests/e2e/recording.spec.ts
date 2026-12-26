@@ -428,3 +428,35 @@ test('editing is unavailable during a take', async ({ page }) => {
   await page.keyboard.press('ArrowRight')
   expect(await undoState(page)).toMatchObject({ clips: 1 })
 })
+
+test('a mix change during a cancelled take is one step, and other edits stay blocked', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Add track').click()
+  await button(page, 'Arm Track 1').click()
+  await record(page).click()
+  await expect(status(page)).toHaveText(/^[1-4]$/)
+  const read = () =>
+    page.evaluate(async () => {
+      const path = '/src/app/useStudio.ts'
+      const studio = ((await import(/* @vite-ignore */ path)) as typeof import('../../src/app/useStudio')).getStudio()
+      return studio.getState().project.tracks.map((track) => track.mix.volumeDb)
+    })
+  const run = (what: 'change' | 'undo') =>
+    page.evaluate(async (action) => {
+      const path = '/src/app/useStudio.ts'
+      const studio = ((await import(/* @vite-ignore */ path)) as typeof import('../../src/app/useStudio')).getStudio()
+      if (action === 'undo') return studio.undo()
+      const trackId = studio.getState().project.tracks[0]!.id
+      studio.dispatch({ type: 'setTrackMix', trackId, change: { volumeDb: -9 } })
+      studio.dispatch({ type: 'removeTrack', trackId })
+    }, what)
+  await run('change')
+  expect(await read()).toEqual([-9])
+  await record(page).click()
+  await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
+  expect(await read()).toEqual([-9])
+  await run('undo')
+  expect(await read()).toEqual([0])
+  await run('undo')
+  expect(await read()).toEqual([])
+})

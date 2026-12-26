@@ -2,7 +2,9 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { createRecorder, recoverTakes, takeClip, type RecorderDeps, type RecordingState } from '../../src/app/recording'
 import { MicrophoneError, type Microphone } from '../../src/engine/microphone'
 import { applyCommand } from '../../src/model/commands'
+import { defaultTrackMix } from '../../src/model/mix'
 import { createProject, type Project } from '../../src/model/project'
+import { upgradeProject } from '../../src/model/upgrade'
 import type { TakeNote } from '../../src/storage/takeJournal'
 
 const RATE = 48_000
@@ -264,7 +266,7 @@ const note = (change: Partial<TakeNote> = {}): TakeNote => ({
 test('recovery puts a noted take back on its track, or on a new one', async () => {
   recordedSec = 5
   frames.set('take1', 5 * RATE)
-  const track = { id: 't1', name: 'Vocals', color: '#c8553d', clips: [] }
+  const track = { id: 't1', name: 'Vocals', color: '#c8553d', mix: defaultTrackMix, clips: [] }
   for (const [tracks, name] of [[[track], 'Vocals'], [[], 'Recording 1']] as const) {
     const result = await recoverTakes({ ...project, tracks: [...tracks] }, [note()], deps.store)
     expect(result.recovered).toEqual(['Recording 1'])
@@ -274,6 +276,14 @@ test('recovery puts a noted take back on its track, or on a new one', async () =
       clips: [{ assetId: 'take1', startBeat: 8, offsetSec: 2, durationSec: 3 }],
     })
   }
+})
+
+test('a take noted by the previous version is recovered with neutral settings', async () => {
+  recordedSec = 5
+  frames.set('take1', 5 * RATE)
+  const { master: _, ...old } = { ...project, schemaVersion: 1 }
+  const { project: recovered } = await recoverTakes(upgradeProject(old), [note()], deps.store)
+  expect(recovered.tracks[0]!.mix).toEqual(defaultTrackMix)
 })
 
 test('recovery skips takes already in the project, never started, or empty', async () => {

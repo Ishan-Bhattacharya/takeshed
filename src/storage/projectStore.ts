@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { Id, Project } from '../model/project'
+import { upgradeProject } from '../model/upgrade'
 import type { TakeNote } from './takeJournal'
 
 interface TapeyardDB extends DBSchema {
@@ -9,13 +10,6 @@ interface TapeyardDB extends DBSchema {
     indexes: { savedAt: number }
   }
   takes: { key: Id; value: TakeNote }
-}
-
-export class UnsupportedProjectError extends Error {
-  constructor(version: unknown) {
-    super(`This project uses format ${String(version)}, which this version of Tapeyard cannot open.`)
-    this.name = 'UnsupportedProjectError'
-  }
 }
 
 let connection: Promise<IDBPDatabase<TapeyardDB>> | null = null
@@ -47,10 +41,5 @@ export async function saveProject(project: Project): Promise<void> {
 
 export async function loadLatestProject(): Promise<Project | null> {
   const cursor = await (await database()).transaction('projects').store.index('savedAt').openCursor(null, 'prev')
-  if (!cursor) return null
-  const { project } = cursor.value
-  if (project.schemaVersion !== 1) {
-    throw new UnsupportedProjectError((project as { schemaVersion: unknown }).schemaVersion)
-  }
-  return project
+  return cursor && upgradeProject(cursor.value.project)
 }

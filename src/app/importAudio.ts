@@ -1,5 +1,5 @@
 import type { Command } from '../model/commands'
-import type { AudioAsset, Track } from '../model/project'
+import { createTrack, type AudioAsset } from '../model/project'
 import type { PcmStore } from '../storage/pcmStore'
 import { storeAudio } from './storeAudio'
 
@@ -64,14 +64,14 @@ export async function importAudio(files: File[], deps: ImportDeps): Promise<Impo
       continue
     }
 
-    const track: Track = {
+    const track = createTrack({
       id: crypto.randomUUID(),
       name: file.name.replace(/\.[^.]+$/, '') || file.name,
       color: TRACK_COLORS[(deps.firstColorIndex + added.length) % TRACK_COLORS.length]!,
       clips: [
         { id: crypto.randomUUID(), assetId: asset.id, startBeat: 0, offsetSec: 0, durationSec: asset.durationSec },
       ],
-    }
+    })
     added.push({ command: { type: 'addAudioTrack', track, asset }, peaks })
   }
 

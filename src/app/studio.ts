@@ -3,14 +3,16 @@ import { Transport } from '../engine/transport'
 import { clipEndBeat, findClip } from '../model/clips'
 import { applyCommand, type Command } from '../model/commands'
 import { emptyHistory, record, redo, undo, type History, type Step } from '../model/history'
-import { createProject, usedAssetIds, type Id, type Project } from '../model/project'
+import { isMixCommand } from '../model/mix'
+import { createProject, createTrack, usedAssetIds, type Id, type Project } from '../model/project'
 import { nextGridBeat, type Grid } from '../model/snap'
 import { secToBeats } from '../model/time'
+import { UnsupportedProjectError } from '../model/upgrade'
 import { createOpfsAssetStore } from '../storage/assetStore'
 import { createAutosave, type SaveStatus } from '../storage/autosave'
 import { createPcmStore, SAMPLE_RATE } from '../storage/pcmStore'
 import { takeJournal } from '../storage/takeJournal'
-import { loadLatestProject, saveProject, UnsupportedProjectError } from '../storage/projectStore'
+import { loadLatestProject, saveProject } from '../storage/projectStore'
 import { importAudio, TRACK_COLORS, type FailedImport } from './importAudio'
 import { measureDelay } from './calibrate'
 import { rebuildPeaks } from './peaks'
@@ -245,6 +247,12 @@ export function createStudio() {
     const project = applyCommand(before, command)
     if (project === before) return
     if (!beforeTake) history = record(history, before, project, performance.now(), mergeKey)
+    else if (isMixCommand(command)) {
+      // Undoing the take should leave this in place, so it becomes an earlier step.
+      const changed = applyCommand(beforeTake, command)
+      history = record(history, beforeTake, changed, performance.now(), mergeKey)
+      beforeTake = changed
+    }
     show(project)
   }
 
@@ -274,7 +282,8 @@ export function createStudio() {
 
   /** Quick repeats with the same merge key are undone together. */
   function dispatch(command: Command, mergeKey = command.type === 'setTempo' ? 'tempo' : undefined): void {
-    if (isTakeRunning() && command.type !== 'renameProject') return
+    const isAllowed = command.type === 'renameProject' || (isMixCommand(command) && !state.isCalibrating)
+    if (isTakeRunning() && !isAllowed) return
     apply(command, mergeKey)
   }
 
@@ -492,7 +501,8 @@ export function createStudio() {
     addTrack() {
       const { tracks } = state.project
       const color = TRACK_COLORS[tracks.length % TRACK_COLORS.length]!
-      dispatch({ type: 'addEmptyTrack', track: { id: crypto.randomUUID(), name: `Track ${tracks.length + 1}`, color, clips: [] } })
+      const track = createTrack({ id: crypto.randomUUID(), name: `Track ${tracks.length + 1}`, color })
+      dispatch({ type: 'addEmptyTrack', track })
     },
     /** The take in progress, for drawing. */
     liveTake: () => recorder.live,

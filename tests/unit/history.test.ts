@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
 import { emptyHistory, record, redo, undo, type History } from '../../src/model/history'
-import { createProject, type Project } from '../../src/model/project'
+import { createProject, createTrack, type Project } from '../../src/model/project'
 
 const start = createProject()
 const withBpm = (bpm: number, from = start): Project => ({ ...from, bpm })
-const track = { id: 't', name: 'T', color: '#111', clips: [] }
+const track = createTrack({ id: 't', name: 'T', color: '#111' })
 
 /** Steps through tempos from 120, one record each. */
 function steps(bpms: number[], key?: string, gapMs = 5000) {
@@ -85,4 +85,18 @@ test('only the last 100 steps are kept', () => {
   }
   expect(count).toBe(100)
   expect(at.project.bpm).toBe(4)
+})
+
+test('mix changes are steps, and settings are compared by value', () => {
+  const p: Project = { ...start, tracks: [track] }
+  const louder: Project = { ...p, tracks: [{ ...track, mix: { ...track.mix, volumeDb: 3 } }] }
+  expect(record(emptyHistory, p, louder, 0).past).toEqual([p])
+  expect(record(emptyHistory, p, { ...p, master: { ...p.master, volumeDb: -3 } }, 0).past).toEqual([p])
+  expect(record(emptyHistory, louder, structuredCloneMix(louder), 0)).toBe(emptyHistory)
+})
+
+const structuredCloneMix = (p: Project): Project => ({
+  ...p,
+  master: { ...p.master },
+  tracks: p.tracks.map((t) => ({ ...t, mix: structuredClone(t.mix) })),
 })

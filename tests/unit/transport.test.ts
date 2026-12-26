@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Transport } from '../../src/engine/transport'
+import { defaultTrackMix } from '../../src/model/mix'
 import { createProject, type Project } from '../../src/model/project'
 import { secToBeats } from '../../src/model/time'
 import { FakeContext, readRamp } from './fakeAudio'
@@ -11,7 +12,7 @@ const p: Project = {
     {
       id: 't1',
       name: 'tone',
-      color: '#c8553d',
+      color: '#c8553d', mix: defaultTrackMix,
       clips: [{ id: 'c1', assetId: 'a1', startBeat: 0, offsetSec: 0, durationSec: 60 }],
     },
   ],

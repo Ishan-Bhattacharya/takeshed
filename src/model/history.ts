@@ -1,4 +1,5 @@
-import type { Project } from './project'
+import { isSameMix } from './mix'
+import type { Project, Track } from './project'
 
 const HISTORY_LIMIT = 100
 const MERGE_MS = 1000
@@ -18,8 +19,14 @@ export interface Step {
 
 export const emptyHistory: History = { past: [], future: [], last: null }
 
+const isSameTrack = (a: Track, b: Track) =>
+  a === b || (a.id === b.id && a.name === b.name && a.clips === b.clips && isSameMix(a.mix, b.mix))
+
 const isSameArrangement = (a: Project, b: Project) =>
-  a.bpm === b.bpm && a.tracks.length === b.tracks.length && a.tracks.every((track, i) => track === b.tracks[i])
+  a.bpm === b.bpm &&
+  isSameMix(a.master, b.master) &&
+  a.tracks.length === b.tracks.length &&
+  a.tracks.every((track, i) => isSameTrack(track, b.tracks[i]!))
 
 /** Call after a change. Quick repeats with the same key count as one step. */
 export function record(history: History, before: Project, after: Project, atMs: number, mergeKey?: string): History {
