@@ -1,6 +1,7 @@
 import type { Command } from '../model/commands'
 import type { AudioAsset, Track } from '../model/project'
-import type { AssetStore } from '../storage/assetStore'
+import type { PcmStore } from '../storage/pcmStore'
+import { storeAudio } from './storeAudio'
 
 export const TRACK_COLORS = [
   '#c8553d',
@@ -15,7 +16,7 @@ export const TRACK_COLORS = [
 
 export interface ImportedTrack {
   command: Extract<Command, { type: 'addAudioTrack' }>
-  buffer: AudioBuffer
+  peaks: Float32Array
 }
 
 export interface FailedImport {
@@ -31,7 +32,7 @@ export interface ImportResult {
 export interface ImportDeps {
   /** May detach the buffer it is given. */
   decode(data: ArrayBuffer): Promise<AudioBuffer>
-  assets: AssetStore
+  store: PcmStore
   firstColorIndex: number
 }
 
@@ -55,8 +56,9 @@ export async function importAudio(files: File[], deps: ImportDeps): Promise<Impo
       durationSec: buffer.duration,
       channels: buffer.numberOfChannels,
     }
+    let peaks: Float32Array
     try {
-      await deps.assets.put(asset.id, file)
+      peaks = await storeAudio(asset.id, buffer, deps.store)
     } catch {
       failed.push({ name: file.name, reason: 'storage' })
       continue
@@ -70,7 +72,7 @@ export async function importAudio(files: File[], deps: ImportDeps): Promise<Impo
         { id: crypto.randomUUID(), assetId: asset.id, startBeat: 0, offsetSec: 0, durationSec: asset.durationSec },
       ],
     }
-    added.push({ command: { type: 'addAudioTrack', track, asset }, buffer })
+    added.push({ command: { type: 'addAudioTrack', track, asset }, peaks })
   }
 
   return { added, failed }

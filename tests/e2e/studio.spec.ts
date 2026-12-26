@@ -1,36 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { button, importFiles, position, storedFiles, tone } from './helpers'
 
-/** A mono 16-bit WAV holding a quiet 220 Hz tone. */
-function toneWav(seconds: number, rate = 8000): Buffer {
-  const frames = seconds * rate
-  const wav = Buffer.alloc(44 + frames * 2)
-  wav.write('RIFF', 0)
-  wav.writeUInt32LE(36 + frames * 2, 4)
-  wav.write('WAVEfmt ', 8)
-  wav.writeUInt32LE(16, 16)
-  wav.writeUInt16LE(1, 20)
-  wav.writeUInt16LE(1, 22)
-  wav.writeUInt32LE(rate, 24)
-  wav.writeUInt32LE(rate * 2, 28)
-  wav.writeUInt16LE(2, 32)
-  wav.writeUInt16LE(16, 34)
-  wav.write('data', 36)
-  wav.writeUInt32LE(frames * 2, 40)
-  for (let i = 0; i < frames; i++) wav.writeInt16LE(Math.sin((i / rate) * 220 * 2 * Math.PI) * 8000, 44 + i * 2)
-  return wav
-}
-
-const tone = (name = 'tone.wav', seconds = 1) => ({ name, mimeType: 'audio/wav', buffer: toneWav(seconds) })
 const broken = { name: 'broken.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('not audio') }
-
-async function importFiles(page: Page, files: ReturnType<typeof tone>[]) {
-  const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: 'Import audio' }).first().click()
-  await (await chooser).setFiles(files)
-}
-
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-const position = (page: Page) => page.getByRole('timer', { name: 'Position' })
 
 test('import, play, reload', async ({ page }) => {
   const problems: string[] = []
@@ -143,14 +114,6 @@ const slowDecoding = (page: Page, ms: number) =>
     }
   }, ms)
 
-const storedFiles = (page: Page) =>
-  page.evaluate(async () => {
-    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('assets', { create: true })
-    const names: string[] = []
-    for await (const name of (directory as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name)
-    return names.length
-  })
-
 test('seeking brings the playhead back into view', async ({ page }) => {
   await page.goto('/')
   const playhead = page.getByRole('slider', { name: 'Playhead' })
@@ -239,13 +202,13 @@ test('removing a track frees its memory now and its storage on the next open', a
   const inMemory = await page.evaluate(async () => {
     const path = '/src/app/useStudio.ts'
     const { getStudio } = (await import(/* @vite-ignore */ path)) as typeof import('../../src/app/useStudio')
-    return getStudio().buffers.size
+    return getStudio().peaks.size
   })
   expect(inMemory).toBe(1)
   await page.waitForTimeout(600)
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await page.reload()
   await expect(button(page, 'Remove keep')).toBeVisible()
-  await expect.poll(() => storedFiles(page)).toBe(1)
+  await expect.poll(async () => Object.keys(await storedFiles(page)).length).toBe(1)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })

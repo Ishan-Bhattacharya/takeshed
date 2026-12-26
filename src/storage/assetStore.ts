@@ -1,30 +1,20 @@
 import type { Id } from '../model/project'
 
+/**
+ * Original files kept by the first version, which decoded them on every open. They are converted to stored
+ * samples when their project opens; nothing new is written here.
+ */
 export interface AssetStore {
-  put(id: Id, data: Blob): Promise<void>
   get(id: Id): Promise<Blob | null>
   /** Deletes every stored file whose id is not in the set. */
   keepOnly(ids: ReadonlySet<Id>): Promise<void>
 }
 
-/** Keeps the original audio files in the browser's private file system. */
 export function createOpfsAssetStore(): AssetStore {
   const directory = async () =>
     (await navigator.storage.getDirectory()).getDirectoryHandle('assets', { create: true })
 
   return {
-    async put(id, data) {
-      const file = await (await directory()).getFileHandle(id, { create: true })
-      const writable = await file.createWritable()
-      try {
-        await writable.write(data)
-        await writable.close()
-      } catch (error) {
-        await writable.abort().catch(() => {})
-        await (await directory()).removeEntry(id).catch(() => {})
-        throw error
-      }
-    },
     async get(id) {
       try {
         return await (await (await directory()).getFileHandle(id)).getFile()

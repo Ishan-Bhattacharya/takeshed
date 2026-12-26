@@ -3,9 +3,11 @@ import { applyCommand, type Command } from '../model/commands'
 import { createProject, usedAssetIds, type Id, type Project } from '../model/project'
 import { createOpfsAssetStore } from '../storage/assetStore'
 import { createAutosave, type SaveStatus } from '../storage/autosave'
+import { createPcmStore, SAMPLE_RATE } from '../storage/pcmStore'
 import { loadLatestProject, saveProject, UnsupportedProjectError } from '../storage/projectStore'
 import { importAudio, type FailedImport } from './importAudio'
-import { computePeaks } from './peaks'
+import { rebuildPeaks } from './peaks'
+import { storeAudio } from './storeAudio'
 
 const LOCK_WAIT_MS = 1000
 
@@ -19,6 +21,8 @@ export interface StudioState {
   isPlaying: boolean
   metronomeOn: boolean
   isImporting: boolean
+  /** Whether the browser has promised not to clear saved audio. Null until it has been asked. */
+  storageProtected: boolean | null
   /** Goes up whenever the playhead is moved or started, so the timeline can bring it into view. */
   revealCount: number
 }
@@ -44,12 +48,27 @@ const importError = ({ name, reason }: FailedImport) =>
     : `Couldn't store ${name}. Your browser may be out of storage space.`
 
 export function createStudio() {
-  const ctx = new AudioContext()
-  const buffers = new Map<Id, AudioBuffer>()
+  const ctx = new AudioContext({ sampleRate: SAMPLE_RATE })
+  const store = createPcmStore()
+  const originals = createOpfsAssetStore()
+  /** Waveforms of the audio that is ready to play, by asset. */
   const peaks = new Map<Id, Float32Array>()
+  const channelCounts = new Map<Id, number>()
   const waitingFiles: File[] = []
-  const transport = new Transport(ctx, buffers)
-  const assets = createOpfsAssetStore()
+  let dropoutReported = false
+  const transport = new Transport(
+    ctx,
+    async (id, from, frames) => {
+      const channels = channelCounts.get(id)
+      // Audio that could not be loaded has been reported already, so it just stays silent.
+      return channels ? store.read(id, channels, from, frames) : []
+    },
+    () => {
+      if (dropoutReported) return
+      dropoutReported = true
+      addErrors(["Playback skipped, because the saved audio couldn't be read quickly enough."])
+    },
+  )
   const listeners = new Set<() => void>()
 
   let state: StudioState = {
@@ -61,6 +80,7 @@ export function createStudio() {
     isPlaying: false,
     metronomeOn: false,
     isImporting: false,
+    storageProtected: null,
     revealCount: 0,
   }
 
@@ -83,47 +103,59 @@ export function createStudio() {
     if (document.visibilityState === 'hidden') void autosave.flush()
   })
 
-  function addBuffer(id: Id, buffer: AudioBuffer): void {
-    buffers.set(id, buffer)
-    void computePeaks(buffer).then((result) => {
-      // The track may have been removed while this was being worked out.
-      if (buffers.get(id) !== buffer) return
-      peaks.set(id, result)
-      update({})
-    })
+  function addAudio(id: Id, channels: number, waveform: Float32Array): void {
+    channelCounts.set(id, channels)
+    peaks.set(id, waveform)
   }
 
-  /** Decoded audio is large, so drop it once nothing plays it. The stored file stays until the next open. */
+  /** Forgets waveforms nothing shows. The stored audio stays until the next open. */
   function releaseUnusedAudio(project: Project): void {
     const used = usedAssetIds(project)
-    for (const id of buffers.keys()) {
+    for (const id of channelCounts.keys()) {
       if (used.has(id)) continue
-      buffers.delete(id)
+      channelCounts.delete(id)
       peaks.delete(id)
     }
   }
 
   /** Forgets audio left behind by removed tracks or interrupted imports. Safe because this tab holds the lock. */
-  function discardUnusedFiles(project: Project): Project {
+  async function discardUnusedFiles(project: Project): Promise<Project> {
     const used = usedAssetIds(project)
     // If this fails, the next open tries again.
-    assets.keepOnly(used).catch(() => {})
+    await Promise.all([store.keepOnly(used), originals.keepOnly(used)]).catch(() => {})
     return { ...project, assets: Object.fromEntries(Object.entries(project.assets).filter(([id]) => used.has(id))) }
+  }
+
+  async function loadWaveform(id: Id, channels: number): Promise<Float32Array> {
+    const saved = await store.loadPeaks(id)
+    if (saved && (await store.frameCount(id, channels))) return saved
+    const original = await originals.get(id)
+    if (original) return storeAudio(id, await ctx.decodeAudioData(await original.arrayBuffer()), store)
+    if (await store.frameCount(id, channels)) return rebuildPeaks(store, id, channels)
+    throw new Error('missing')
   }
 
   async function loadAudio(project: Project): Promise<string[]> {
     const errors: string[] = []
+    const notConverted = new Set<Id>()
     for (const id of usedAssetIds(project)) {
-      const name = project.assets[id]?.name ?? 'an audio file'
+      const asset = project.assets[id]
       try {
-        const blob = await assets.get(id)
-        if (!blob) throw new Error('missing')
-        addBuffer(id, await ctx.decodeAudioData(await blob.arrayBuffer()))
+        if (!asset) throw new Error('missing')
+        addAudio(id, asset.channels, await loadWaveform(id, asset.channels))
       } catch {
-        errors.push(`Couldn't load ${name}, so its track will be silent.`)
+        notConverted.add(id)
+        errors.push(`Couldn't load ${asset?.name ?? 'an audio file'}, so its track will be silent.`)
       }
     }
+    // Everything else now has a complete copy, so its original is no longer needed.
+    await originals.keepOnly(notConverted).catch(() => {})
     return errors
+  }
+
+  async function askToProtectStorage(): Promise<void> {
+    if (state.storageProtected !== null) return
+    update({ storageProtected: await navigator.storage.persist().catch(() => false) })
   }
 
   async function open(): Promise<void> {
@@ -131,7 +163,7 @@ export function createStudio() {
     let project: Project
     try {
       const saved = await loadLatestProject()
-      project = saved ? discardUnusedFiles(saved) : state.project
+      project = saved ? await discardUnusedFiles(saved) : state.project
     } catch (error) {
       const blockedReason =
         error instanceof UnsupportedProjectError
@@ -163,12 +195,13 @@ export function createStudio() {
       for (let file = waitingFiles.shift(); file; file = waitingFiles.shift()) {
         const result = await importAudio([file], {
           decode: (data) => ctx.decodeAudioData(data),
-          assets,
+          store,
           firstColorIndex: state.project.tracks.length,
         })
-        for (const { command, buffer } of result.added) {
-          addBuffer(command.asset.id, buffer)
-          dispatch(command)
+        for (const added of result.added) {
+          addAudio(added.command.asset.id, added.command.asset.channels, added.peaks)
+          dispatch(added.command)
+          void askToProtectStorage()
         }
         addErrors(result.failed.map(importError))
       }
@@ -181,6 +214,7 @@ export function createStudio() {
     if (transport.isPlaying) {
       transport.stop()
     } else {
+      dropoutReported = false
       try {
         await transport.play()
       } catch {
@@ -194,7 +228,6 @@ export function createStudio() {
 
   return {
     transport,
-    buffers: buffers as ReadonlyMap<Id, AudioBuffer>,
     peaks: peaks as ReadonlyMap<Id, Float32Array>,
     getState: () => state,
     subscribe(listener: () => void) {

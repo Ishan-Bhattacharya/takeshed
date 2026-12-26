@@ -1,34 +1,25 @@
 import { expect, test } from 'vitest'
-import { computePeaks, PEAKS_PER_SEC } from '../../src/app/peaks'
+import { PeakBuilder, PEAKS_PER_SEC } from '../../src/app/peaks'
 
-function fakeBuffer(channels: Float32Array[], sampleRate: number): AudioBuffer {
-  const length = channels[0]!.length
-  return {
-    length,
-    sampleRate,
-    duration: length / sampleRate,
-    numberOfChannels: channels.length,
-    getChannelData: (i: number) => channels[i]!,
-  } as unknown as AudioBuffer
-}
-
-test('each slice holds the loudest sample of any channel', async () => {
-  const left = new Float32Array(2000)
-  const right = new Float32Array(2000)
+test('each slice holds the loudest sample of any channel, however the audio is split up', () => {
+  const perPeak = 48_000 / PEAKS_PER_SEC
+  const left = new Float32Array(perPeak * 3 + 10)
+  const right = new Float32Array(left.length)
   left[3] = 0.25
   right[7] = -0.75
-  left[1999] = 0.5
-  const peaks = await computePeaks(fakeBuffer([left, right], 1000 * (PEAKS_PER_SEC / 100)))
-  expect(peaks).toHaveLength(200)
-  expect(peaks[0]).toBe(0.75)
-  expect(peaks[1]).toBe(0)
-  expect(peaks[199]).toBe(0.5)
+  left[perPeak * 2] = 0.5
+  right[left.length - 1] = 0.125
+  for (const step of [left.length, 100, 7]) {
+    const builder = new PeakBuilder()
+    for (let at = 0; at < left.length; at += step) builder.add([left.subarray(at, at + step), right.subarray(at, at + step)])
+    expect([...builder.finish()]).toEqual([0.75, 0, 0.5, 0.125])
+  }
 })
 
-test('a long file lets other work run in between', async () => {
-  let turns = 0
-  const timer = setInterval(() => turns++, 0)
-  await computePeaks(fakeBuffer([new Float32Array(20_000_000)], 48000))
-  clearInterval(timer)
-  expect(turns).toBeGreaterThan(2)
+test('a long take grows without losing earlier peaks', () => {
+  const builder = new PeakBuilder()
+  for (let i = 0; i < 300; i++) builder.add([new Float32Array(48_000).fill(i / 300)])
+  const peaks = builder.finish()
+  expect(peaks).toHaveLength(300 * PEAKS_PER_SEC)
+  expect(peaks[150 * PEAKS_PER_SEC]).toBeCloseTo(0.5, 5)
 })

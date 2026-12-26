@@ -23,6 +23,10 @@ function database(): Promise<IDBPDatabase<TapeyardDB>> {
     upgrade(db) {
       db.createObjectStore('projects', { keyPath: 'id' }).createIndex('savedAt', 'savedAt')
     },
+    // The browser closed it, for example when its storage was cleared. The next save opens it again.
+    terminated() {
+      connection = null
+    },
   }).catch((error: unknown) => {
     connection = null
     throw error
