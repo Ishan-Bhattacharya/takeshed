@@ -387,6 +387,7 @@ test('undo does nothing during a take, and a cancelled take is not a step', asyn
   await studioStep(page, 'undo')
   expect(await undoState(page)).toMatchObject({ canUndo: false, tracks: 2 })
   await record(page).click()
+  await expect(record(page)).toHaveAttribute('aria-pressed', 'false')
   await expect(button(page, 'Remove Recording 1')).toHaveCount(0)
   await studioStep(page, 'undo')
   expect(await undoState(page)).toMatchObject({ canUndo: false, tracks: 0 })

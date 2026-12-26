@@ -1,10 +1,14 @@
 import { vi } from 'vitest'
 
+const PAST_FADE = 96
+
 export interface FakeSource {
   startedAt: number
   offset: number
   duration: number
+  /** A sample from near the start, past any fade. */
   first: number
+  samples: Float32Array
   stopped: boolean
   start(at: number, offset?: number): void
   stop: ReturnType<typeof vi.fn>
@@ -29,21 +33,23 @@ export class FakeContext {
     return this.node({ gain: { value: 1, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() } })
   }
   createBuffer(_channels: number, length: number, rate: number) {
-    let first = 0
-    return { duration: length / rate, copyToChannel: (data: Float32Array) => (first = data[0]!), first: () => first }
+    let samples: Float32Array = new Float32Array(length)
+    return { duration: length / rate, copyToChannel: (data: Float32Array) => (samples = data), samples: () => samples }
   }
   createBufferSource() {
     const { sources } = this
     const source = this.node({
-      buffer: null as null | { duration: number; first(): number },
+      buffer: null as null | { duration: number; samples(): Float32Array },
       startedAt: NaN,
       offset: 0,
       duration: 0,
       first: 0,
+      samples: new Float32Array(),
       stopped: false,
       onended: null,
       start(at: number, offset = 0) {
-        Object.assign(this, { startedAt: at, offset, duration: this.buffer!.duration - offset, first: this.buffer!.first() })
+        const samples = this.buffer!.samples()
+        Object.assign(this, { startedAt: at, offset, duration: this.buffer!.duration - offset, first: samples[PAST_FADE], samples })
         sources.push(this as unknown as FakeSource)
       },
       stop: vi.fn(function (this: { stopped: boolean }) {
@@ -57,7 +63,7 @@ export class FakeContext {
   }
 }
 
-/** Audio whose every sample is the frame number divided by one million, so a block says where it came from. */
+/** Audio whose every sample is the block's first frame number divided by one million, so a block says where it came from. */
 export const readRamp = async (_id: string, from: number, frames: number) => [
-  Float32Array.from({ length: frames }, (_, i) => (i === 0 ? from / 1e6 : 0)),
+  new Float32Array(frames).fill(from / 1e6),
 ]

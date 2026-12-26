@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { planClicks, planClips, projectEndSec } from '../../src/engine/plan'
+import { applyCommand } from '../../src/model/commands'
 import { createProject, type Project } from '../../src/model/project'
 
 // 120 BPM, so beat 4 is at 2 s and the clip ends at 5 s.
@@ -86,4 +87,42 @@ test('a fully covered clip is silent, and starting inside a cover works', () => 
 
 test('clips on different tracks never cover each other', () => {
   expect(planClips(withClips([clip('a', 0, 10)], [clip('b', 8, 2)]), 0)).toHaveLength(2)
+})
+
+const split = applyCommand(p, { type: 'splitClip', clipId: 'c1', beat: 6.7, newClipId: 'c2' })
+
+test('an unmoved split plays as one piece', () => {
+  expect(split.tracks[0]!.clips).toHaveLength(2)
+  const [whole] = planClips(p, 0)
+  expect(planClips(split, 0)).toEqual([
+    { ...whole, offsetSec: expect.closeTo(whole!.offsetSec, 9), durationSec: expect.closeTo(whole!.durationSec, 9) },
+  ])
+})
+
+test('split pieces that were moved apart stay separate, with fades at the cut', () => {
+  const moved = applyCommand(split, { type: 'moveClip', clipId: 'c2', trackId: 't1', startBeat: 20 })
+  expect(planClips(moved, 0).map((c) => [c.fadeIn, c.fadeOut])).toEqual([
+    [true, true],
+    [true, true],
+  ])
+})
+
+test('uncut edges have no fade', () => {
+  const uncut = { ...p, tracks: [{ ...p.tracks[0]!, clips: [{ ...p.tracks[0]!.clips[0]!, offsetSec: 0, durationSec: 4 }] }] }
+  expect(planClips(uncut, 0)[0]).toMatchObject({ fadeIn: false, fadeOut: false })
+  // Starting partway through cuts into the sound.
+  expect(planClips(uncut, 3)[0]).toMatchObject({ fadeIn: true, fadeOut: false })
+})
+
+test('an edge made by a covering clip fades', () => {
+  const asset = (id: string, durationSec: number) => ({ id, name: id, durationSec, channels: 1 })
+  const project = {
+    ...withClips([{ ...clip('old', 0, 10), offsetSec: 0 }, { ...clip('new', 8, 2), offsetSec: 0 }]),
+    assets: { old: asset('old', 10), new: asset('new', 2) },
+  }
+  expect(planClips(project, 0).map((c) => [c.assetId, c.fadeIn, c.fadeOut])).toEqual([
+    ['old', false, true],
+    ['new', false, false],
+    ['old', true, false],
+  ])
 })

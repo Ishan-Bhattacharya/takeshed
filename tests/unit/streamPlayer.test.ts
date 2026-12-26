@@ -9,6 +9,8 @@ const clip = (change: Partial<PlannedClip> = {}): PlannedClip => ({
   delaySec: 0,
   offsetSec: 0,
   durationSec: 600,
+  fadeIn: false,
+  fadeOut: false,
   ...change,
 })
 
@@ -90,4 +92,32 @@ test('audio that ends early, or cannot be read, does not break the rest', async 
   await p.pump()
   expect(ctx.sources.map((s) => s.duration).sort()).toEqual([1, 2, 2])
   expect(onDropout).toHaveBeenCalledOnce()
+})
+
+const readOnes: ReadAudio = async (_id, _from, frames) => [new Float32Array(frames).fill(1)]
+async function played(change: Partial<PlannedClip>): Promise<number[]> {
+  const p = player(readOnes)
+  await p.prepare([clip(change)])
+  p.start(0)
+  await p.pump()
+  return ctx.sources.flatMap((source) => [...source.samples])
+}
+
+test('sound ramps up from silence over 2 ms at a cut start, and down at a cut end', async () => {
+  const samples = await played({ durationSec: 1, fadeIn: true, fadeOut: true })
+  expect(samples).toHaveLength(48_000)
+  expect([samples[0], samples[48], samples[96]]).toEqual([0, 0.5, 1])
+  expect([samples.at(-1), samples.at(-49), samples.at(-97)]).toEqual([0, 0.5, 1])
+})
+
+test('uncut edges are left exactly as they are', async () => {
+  expect(new Set(await played({ durationSec: 1 }))).toEqual(new Set([1]))
+})
+
+test('a fade that crosses two blocks is continuous', async () => {
+  const samples = await played({ durationSec: 2 + 40 / 48_000, fadeOut: true })
+  expect(ctx.sources).toHaveLength(2)
+  const steps = samples.slice(1).map((x, i) => Math.abs(x - samples[i]!))
+  expect(Math.max(...steps.slice(-200))).toBeCloseTo(1 / 96, 5)
+  expect(samples.at(-1)).toBe(0)
 })

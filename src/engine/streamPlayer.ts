@@ -9,6 +9,7 @@ const PREPARE_SEC = 2
 const QUEUE_SEC = 6
 /** How far ahead of "now" a late block is started. */
 const CATCH_UP_SEC = 0.01
+const FADE_SEC = 0.002
 
 interface Voice {
   assetId: Id
@@ -16,6 +17,8 @@ interface Voice {
   startFrame: number
   offsetFrame: number
   frames: number
+  fadeIn: boolean
+  fadeOut: boolean
   /** How much of this clip has been requested. */
   requested: number
 }
@@ -50,6 +53,8 @@ export class StreamPlayer {
         offsetFrame: toFrames(clip.offsetSec),
         // Measured from the rounded ends, so clips that touch neither overlap nor leave a gap.
         frames: toFrames(clip.delaySec + clip.durationSec) - startFrame,
+        fadeIn: clip.fadeIn,
+        fadeOut: clip.fadeOut,
         requested: 0,
       }
     })
@@ -106,9 +111,24 @@ export class StreamPlayer {
     const length = channels[0]?.length ?? 0
     if (length < frames) voice.requested = voice.frames
     if (length === 0) return
+    this.fade(voice, at, channels)
     const block = { startFrame: voice.startFrame + at, channels }
     if (this.startAt === null) this.ready.push(block)
     else this.schedule(block)
+  }
+
+  /** Ramps the part of a block that lies next to a cut. The block starts at the given frame of the clip. */
+  private fade({ frames, fadeIn, fadeOut }: Voice, at: number, channels: Float32Array[]): void {
+    const fadeFrames = Math.round(FADE_SEC * this.ctx.sampleRate)
+    for (const samples of channels) {
+      if (fadeIn) {
+        for (let i = 0; i < samples.length && at + i < fadeFrames; i++) samples[i]! *= (at + i) / fadeFrames
+      }
+      if (fadeOut) {
+        const last = frames - 1 - at
+        for (let i = Math.max(0, last - fadeFrames); i < samples.length; i++) samples[i]! *= (last - i) / fadeFrames
+      }
+    }
   }
 
   private schedule({ startFrame, channels }: Block): void {
