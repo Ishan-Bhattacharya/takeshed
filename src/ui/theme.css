@@ -541,7 +541,7 @@ button:disabled {
   color: var(--muted);
 }
 
-.export {
+.window {
   width: min(460px, calc(100vw - 32px));
   padding: 24px;
   border: 2px solid var(--ink);
@@ -549,27 +549,27 @@ button:disabled {
   background: var(--card);
   color: var(--ink);
 }
-.export::backdrop {
+.window::backdrop {
   background: rgb(36 31 26 / 0.45);
 }
-.export h2 {
+.window h2 {
   margin: 0 0 12px;
   font-size: 22px;
 }
-.export p {
+.window p {
   margin: 0 0 16px;
   overflow-wrap: anywhere;
 }
-.export p[role='alert'] {
+.window p[role='alert'] {
   color: var(--warn);
 }
-.export progress {
+.window progress {
   width: 100%;
   height: 12px;
   margin-bottom: 16px;
   accent-color: #2f7f79;
 }
-.export-buttons {
+.window-buttons {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -586,7 +586,11 @@ button:disabled {
   margin: 0;
   font-size: 24px;
 }
-.notice p {
+.notice div {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin-top: 12px;
   max-width: 46ch;
   color: var(--muted);
 }
@@ -1113,4 +1117,55 @@ button:disabled {
   width: 2px;
   margin-left: -1px;
   background: var(--record);
+}
+
+.projects {
+  width: min(560px, calc(100vw - 32px));
+}
+.projects:focus {
+  outline: none;
+}
+.projects > p {
+  color: var(--muted);
+}
+.projects ul {
+  max-height: 50vh;
+  margin: 0 0 20px;
+  padding: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line-strong);
+  list-style: none;
+}
+.projects li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.projects li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project {
+  display: grid;
+}
+.project > span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.projects li button {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--card);
+  white-space: nowrap;
+}
+.projects li .danger {
+  border-color: var(--warn);
+  background: var(--warn);
+  color: var(--card);
 }

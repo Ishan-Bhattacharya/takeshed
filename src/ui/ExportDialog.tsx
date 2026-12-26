@@ -25,7 +25,7 @@ export function ExportDialog({ studio, state, onClose }: Props) {
   return (
     <dialog
       ref={ref}
-      className="export"
+      className="window"
       aria-labelledby="export-title"
       // Escape
       onCancel={(event) => {
@@ -44,7 +44,7 @@ export function ExportDialog({ studio, state, onClose }: Props) {
       )}
       {exporting && <progress aria-label="Export progress" value={exporting.fraction} />}
       {result && <p role={result.ok ? 'status' : 'alert'}>{result.ok ? describePeak(result.peakDb) : result.message}</p>}
-      <div className="export-buttons">
+      <div className="window-buttons">
         {!exporting && !result && (
           <button
             type="button"

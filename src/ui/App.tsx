@@ -8,6 +8,7 @@ import { InputStrip } from './InputStrip'
 import { isTyping } from './isTyping'
 import { MixerPanel } from './MixerPanel'
 import { NotesPanel } from './NotesPanel'
+import { ProjectsDialog } from './ProjectsDialog'
 import { Timeline } from './Timeline'
 import { TrackHeads } from './TrackHeads'
 import { TransportBar } from './TransportBar'
@@ -19,6 +20,8 @@ export function App() {
   const ready = state.phase === 'ready'
   const [wantsPanel, setWantsPanel] = useState(false)
   const [isExportOpen, setExportOpen] = useState(false)
+  const [areProjectsOpen, setProjectsOpen] = useState(false)
+  const isWindowOpen = isExportOpen || areProjectsOpen
   // Recording needs the microphone, so it closes the panel.
   const isPanelOpen = wantsPanel && state.recording === 'off'
   if (wantsPanel && state.recording !== 'off') setWantsPanel(false)
@@ -30,8 +33,8 @@ export function App() {
   }, [studio])
 
   useEffect(() => {
-    // The export window keeps the keyboard to itself.
-    if (!ready || isExportOpen) return
+    // An open window keeps the keyboard to itself.
+    if (!ready || isWindowOpen) return
     // A button reached with the keyboard keeps Space for itself; one just clicked with the mouse does not.
     let usingPointer = false
     const onPointer = () => {
@@ -68,7 +71,7 @@ export function App() {
       window.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('keydown', onKey)
     }
-  }, [isExportOpen, ready, removeSelected, studio])
+  }, [isWindowOpen, ready, removeSelected, studio])
 
   if (state.phase === 'loading') return <Notice title="Opening your project…" />
   if (state.phase === 'locked') {
@@ -78,7 +81,20 @@ export function App() {
       </Notice>
     )
   }
-  if (state.phase === 'blocked') return <Notice title="This project can't be opened">{state.blockedReason}</Notice>
+  const projectsWindow = areProjectsOpen && (
+    <ProjectsDialog studio={studio} state={state} onClose={() => setProjectsOpen(false)} />
+  )
+  if (state.phase === 'blocked') {
+    return (
+      <Notice title="This project can't be opened">
+        {state.blockedReason}
+        <button type="button" className="toggle" onClick={() => setProjectsOpen(true)}>
+          Projects
+        </button>
+        {projectsWindow}
+      </Notice>
+    )
+  }
 
   const pickFiles = () => picker.current!.click()
 
@@ -91,7 +107,7 @@ export function App() {
         void studio.importFiles([...event.dataTransfer.files])
       }}
     >
-      <TransportBar studio={studio} state={state} onExport={() => setExportOpen(true)} />
+      <TransportBar studio={studio} state={state} onExport={() => setExportOpen(true)} onProjects={() => setProjectsOpen(true)} />
       <InputStrip
         studio={studio}
         state={state}
@@ -131,6 +147,7 @@ export function App() {
       {state.drawer === 'mixer' && <MixerPanel studio={studio} state={state} />}
       {state.drawer === 'effects' && <EffectsPanel studio={studio} state={state} />}
       {state.drawer === 'notes' && <NotesPanel studio={studio} state={state} />}
+      {projectsWindow}
       {isExportOpen && <ExportDialog studio={studio} state={state} onClose={() => setExportOpen(false)} />}
       <input
         ref={picker}
@@ -152,7 +169,7 @@ function Notice({ title, children }: { title: string; children?: React.ReactNode
   return (
     <main className="notice">
       <h1>{title}</h1>
-      {children && <p>{children}</p>}
+      {children && <div>{children}</div>}
     </main>
   )
 }

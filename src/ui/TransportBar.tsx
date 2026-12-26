@@ -10,9 +10,10 @@ interface Props {
   studio: Studio
   state: StudioState
   onExport(): void
+  onProjects(): void
 }
 
-export function TransportBar({ studio, state, onExport }: Props) {
+export function TransportBar({ studio, state, onExport, onProjects }: Props) {
   const { project, isPlaying, metronomeOn, saveStatus, isImporting, recording } = state
   const isBusy = recording !== 'off' || state.isCalibrating
   return (
@@ -26,6 +27,9 @@ export function TransportBar({ studio, state, onExport }: Props) {
           value={project.name}
           onChange={(event) => studio.dispatch({ type: 'renameProject', name: event.target.value })}
         />
+        <button type="button" className="toggle" disabled={isBusy || isImporting} onClick={onProjects}>
+          Projects
+        </button>
       </div>
 
       <div className="controls">

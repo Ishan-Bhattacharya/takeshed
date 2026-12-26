@@ -18,7 +18,16 @@ import { createOpfsAssetStore } from '../storage/assetStore'
 import { createAutosave, type SaveStatus } from '../storage/autosave'
 import { createPcmStore, SAMPLE_RATE } from '../storage/pcmStore'
 import { takeJournal } from '../storage/takeJournal'
-import { loadLatestProject, saveProject } from '../storage/projectStore'
+import {
+  deleteProject,
+  listProjects,
+  loadLatestProject,
+  loadProject,
+  markLatest,
+  saveProject,
+  usedAudio,
+  type ProjectSummary,
+} from '../storage/projectStore'
 import { download, exportFileName, exportWav } from './exportWav'
 import { importAudio, TRACK_COLORS, type FailedImport } from './importAudio'
 import { measureDelay } from './calibrate'
@@ -188,11 +197,21 @@ export function createStudio() {
     peaks.set(id, waveform)
   }
 
+  /** Audio that some project plays, or an interrupted take is waiting in. Null if that can't be known. */
+  async function neededAudio(): Promise<Set<Id> | null> {
+    const [used, takes] = await Promise.all([usedAudio(), takeJournal.list()])
+    return used && new Set([...used, ...takes.map(({ assetId }) => assetId)])
+  }
+
   /** Forgets audio left behind by removed tracks or interrupted imports. Safe because this tab holds the lock. */
   async function discardUnusedFiles(project: Project): Promise<Project> {
     const used = usedAssetIds(project)
-    // If this fails, the next open tries again.
-    await Promise.all([store.keepOnly(used), originals.keepOnly(used)]).catch(() => {})
+    try {
+      const needed = await neededAudio()
+      if (needed) await Promise.all([store.keepOnly(needed), originals.keepOnly(needed)])
+    } catch {
+      // The next open tries again.
+    }
     return { ...project, assets: Object.fromEntries(Object.entries(project.assets).filter(([id]) => used.has(id))) }
   }
 
@@ -207,19 +226,19 @@ export function createStudio() {
 
   async function loadAudio(project: Project): Promise<string[]> {
     const errors: string[] = []
-    const notConverted = new Set<Id>()
+    const converted = new Set<Id>()
     for (const id of usedAssetIds(project)) {
       const asset = project.assets[id]
       try {
         if (!asset) throw new Error('missing')
         addAudio(id, asset.channels, await loadWaveform(id, asset.channels))
+        converted.add(id)
       } catch {
-        notConverted.add(id)
         errors.push(`Couldn't load ${asset?.name ?? 'an audio file'}, so its track will be silent.`)
       }
     }
-    // Everything else now has a complete copy, so its original is no longer needed.
-    await originals.keepOnly(notConverted).catch(() => {})
+    // These now have a complete copy, so their originals are no longer needed.
+    await originals.remove(converted).catch(() => {})
     return errors
   }
 
@@ -231,7 +250,10 @@ export function createStudio() {
   /** Puts back takes cut off by a crash. Must run before unused files are deleted. */
   async function restoreTakes(from: Project): Promise<{ project: Project; messages: string[]; canTidy: boolean }> {
     try {
-      const notes = await takeJournal.list()
+      const ids = new Set((await listProjects()).map(({ id }) => id))
+      // Takes made in another project wait until that one is opened.
+      const isElsewhere = (id?: Id) => id !== undefined && id !== from.id && ids.has(id)
+      const notes = (await takeJournal.list()).filter(({ projectId }) => !isElsewhere(projectId))
       const { project, recovered } = await recoverTakes(from, notes, store)
       if (recovered.length > 0) await saveProject(project)
       await Promise.all(notes.map((note) => takeJournal.remove(note.assetId)))
@@ -262,6 +284,58 @@ export function createStudio() {
     const errors = [...messages, ...(await loadAudio(project))]
     transport.setProject(project)
     update({ phase: 'ready', project, errors })
+  }
+
+  const isBusy = () => isTakeRunning() || state.isImporting || state.exporting !== null
+
+  /**
+   * Leaves this project for the one that choose() makes the latest. Opening the page again is the one way a project
+   * is opened, so nothing of the old one can linger.
+   */
+  async function switchProject(choose: () => Promise<void>): Promise<void> {
+    const { phase, project } = state
+    if ((phase !== 'ready' && phase !== 'blocked') || isBusy()) return
+    transport.stop()
+    // Nothing can be edited from here on, so nothing can be saved after the other project is chosen.
+    update({ phase: 'loading', isPlaying: false })
+    const stay = (message: string) => {
+      update({ phase })
+      addErrors([message])
+    }
+    if (phase === 'ready') {
+      await autosave.flush()
+      if (state.saveStatus !== 'saved') return stay("Couldn't save this project, so it stays open. Try again.")
+    }
+    try {
+      await choose()
+      const isUntouched = project.tracks.length === 0 && ['', 'Untitled'].includes(project.name.trim())
+      if (phase === 'ready' && isUntouched) await deleteProject(project.id)
+    } catch {
+      return stay("Your browser couldn't open the other project. Try again.")
+    }
+    location.reload()
+  }
+
+  /** Every saved project, and the open one even if it is new. */
+  async function projects(): Promise<ProjectSummary[]> {
+    if (state.phase === 'ready') await autosave.flush()
+    const saved = await listProjects()
+    const { id, name, tracks } = state.project
+    if (state.phase !== 'ready' || saved.some((other) => other.id === id)) return saved
+    return [{ id, name, savedAt: Date.now(), trackCount: tracks.length }, ...saved]
+  }
+
+  async function removeProject(id: Id): Promise<void> {
+    if (state.phase === 'ready' && id === state.project.id) return switchProject(() => deleteProject(id))
+    if (isBusy()) return
+    const project = await loadProject(id).catch(() => null)
+    await deleteProject(id)
+    const needed = project && (await neededAudio())
+    if (!needed) return
+    for (const audio of usedAssetIds(project)) {
+      // Undo may still need what this session has loaded.
+      if (!needed.has(audio) && !peaks.has(audio)) await store.remove(audio).catch(() => {})
+    }
   }
 
   function apply(command: Command, mergeKey?: string, mergeMs?: number): void {
@@ -584,6 +658,12 @@ export function createStudio() {
       return () => void listeners.delete(listener)
     },
     dispatch,
+    projects,
+    openProject: (id: Id) => (id === state.project.id ? Promise.resolve() : switchProject(() => markLatest(id))),
+    /** Saves a project and opens it. */
+    addProject: (project: Project) => switchProject(() => saveProject(project)),
+    newProject: () => switchProject(() => saveProject(createProject())),
+    deleteProject: removeProject,
     undo: () => step(undo),
     redo: () => step(redo),
     selectClip,

@@ -4,6 +4,8 @@ import { database } from './projectStore'
 /** Enough to put a take back into the project if the browser closes before it is saved. */
 export interface TakeNote {
   assetId: Id
+  /** Missing from takes made when there was only one project. */
+  projectId?: Id
   trackId: Id
   name: string
   startBeat: number

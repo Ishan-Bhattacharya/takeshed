@@ -162,6 +162,7 @@ export function createRecorder(deps: RecorderDeps) {
     const track = armed ?? newTrack(project, name)
     const note: TakeNote = {
       assetId: crypto.randomUUID(),
+      projectId: project.id,
       trackId: track.id,
       name,
       startBeat: secToBeats(transport.positionSec, project.bpm),

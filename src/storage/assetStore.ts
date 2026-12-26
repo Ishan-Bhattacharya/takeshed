@@ -8,11 +8,19 @@ export interface AssetStore {
   get(id: Id): Promise<Blob | null>
   /** Deletes every stored file whose id is not in the set. */
   keepOnly(ids: ReadonlySet<Id>): Promise<void>
+  remove(ids: ReadonlySet<Id>): Promise<void>
 }
 
 export function createOpfsAssetStore(): AssetStore {
   const directory = async () =>
     (await navigator.storage.getDirectory()).getDirectoryHandle('assets', { create: true })
+
+  async function removeWhere(isUnwanted: (id: Id) => boolean): Promise<void> {
+    const folder = await directory()
+    const unwanted: string[] = []
+    for await (const name of folder.keys()) if (isUnwanted(name)) unwanted.push(name)
+    for (const name of unwanted) await folder.removeEntry(name)
+  }
 
   return {
     async get(id) {
@@ -23,11 +31,7 @@ export function createOpfsAssetStore(): AssetStore {
         throw error
       }
     },
-    async keepOnly(ids) {
-      const folder = await directory()
-      const unused: string[] = []
-      for await (const name of folder.keys()) if (!ids.has(name)) unused.push(name)
-      for (const name of unused) await folder.removeEntry(name)
-    },
+    keepOnly: (ids) => removeWhere((id) => !ids.has(id)),
+    remove: (ids) => removeWhere((id) => ids.has(id)),
   }
 }
