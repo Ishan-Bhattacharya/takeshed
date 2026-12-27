@@ -99,8 +99,8 @@ for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the 
     } else {
       void recordFor(first.page, 60_000).catch(() => {})
     }
-    // Two seconds of count-in, then three of performance.
-    await first.page.waitForTimeout(5500)
+    // Up to a second and a half to start, two of count-in, then three of performance.
+    await first.page.waitForTimeout(6500)
     execFileSync('pkill', ['-KILL', '-f', '--', `user-data-dir=${profile}`])
     await new Promise((resolve) => setTimeout(resolve, 500))
 

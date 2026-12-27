@@ -3,6 +3,8 @@
 A music studio that runs in your browser. Record, make beats and tunes, arrange, mix, and export a finished song. There
 is no account and no server: everything stays on your computer.
 
+**[Try it in your browser](https://ishan-bhattacharya.github.io/takeshed/)**
+
 ![The studio with six tracks of the demo song](docs/screenshots/studio.png)
 
 - **Record** from a microphone, in time with a metronome and your other tracks. If the browser crashes, the take is
