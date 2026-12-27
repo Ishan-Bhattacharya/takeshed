@@ -118,7 +118,7 @@ type StudioModule = typeof import('../../src/app/useStudio')
 type Taped = { tape: { at: number; samples: Float32Array }[]; tapeReady: boolean }
 
 /** Keeps everything the app sends to the speakers, for heard and heardStarts. */
-export const tapeOutput = (page: Page) =>
+const tapeOutput = (page: Page) =>
   page.addInitScript(() => {
     const w = window as unknown as Taped
     w.tape = []
@@ -147,6 +147,13 @@ export const tapeOutput = (page: Page) =>
       return connect.apply(this, args)
     } as typeof AudioNode.prototype.connect
   })
+
+/** Opens the app once everything it plays is being kept. On a slow computer the first sounds would be missed. */
+export async function openTaped(page: Page) {
+  await tapeOutput(page)
+  await page.goto('/')
+  await page.waitForFunction(() => (window as unknown as Taped).tapeReady)
+}
 
 export const forgetTape = (page: Page) => page.evaluate(() => void ((window as unknown as Taped).tape.length = 0))
 

@@ -291,6 +291,8 @@ test('a browser that cannot pause a render still exports, up to a limit', async 
 
 test('notes do not count towards that limit', async ({ page, browserName }) => {
   test.skip(browserName !== 'firefox', 'Only Firefox exports without pausing, and others are slow at it')
+  // Four minutes of eight tracks, which takes a slow computer most of a minute.
+  test.slow()
   const instruments = Array.from({ length: 8 }, (_, i) => notesTrack(i, drums, 480, hits(RIM, [0])))
   expect(await run(page, { sound: 'click', clips: [], instruments, noSuspend: true })).toMatchObject({ sec: expect.closeTo(240, 0) })
 })

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { NoteClip } from '../../src/model/notes'
-import { addTrack, button, clipOptions, forgetTape, heard, heardStarts, tapeOutput, withMicrophone } from './helpers'
+import { addTrack, button, clipOptions, forgetTape, heard, heardStarts, openTaped, withMicrophone } from './helpers'
 
 test.use(withMicrophone)
 
@@ -21,8 +21,7 @@ const position = (page: Page) =>
 const playUntil = async (page: Page, sec: number) => expect.poll(() => position(page), { intervals: [50], timeout: 15_000 }).toBeGreaterThan(sec)
 
 test.beforeEach(async ({ page }) => {
-  await tapeOutput(page)
-  await page.goto('/')
+  await openTaped(page)
   await addTrack(page, 'Drums')
 })
 

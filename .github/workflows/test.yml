@@ -31,6 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,10 +44,10 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       # These machines have no sound card, and Firefox's audio clock stands still without one.
       - run: sudo apt-get install -y pulseaudio && pulseaudio --start
-      - run: npm run e2e -- --project=${{ matrix.browser }}
+      - run: npm run e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.part }}/4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: failures-${{ matrix.browser }}
+          name: failures-${{ matrix.browser }}-${{ matrix.part }}
           path: test-results
           retention-days: 7

@@ -5,8 +5,9 @@ const PORT = 5199
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
-  workers: 3,
-  // The machines that run these for GitHub are shared, and now and then too slow for live sound.
+  // The machines that run these for GitHub are small, and live sound needs one to itself. Even then, a shared machine is
+  // now and then too slow.
+  workers: process.env.CI ? 1 : 3,
   retries: process.env.CI ? 1 : 0,
   outputDir: 'test-results',
   use: { baseURL: `http://localhost:${PORT}` },
