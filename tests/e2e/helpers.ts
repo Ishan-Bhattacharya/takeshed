@@ -99,6 +99,9 @@ export function debuggerFor(page: Page) {
   return page.context().newCDPSession(page)
 }
 
+/** For tests that start a Chromium of their own, which would only repeat them in the other browsers. */
+export const chromiumOnly = () => test.skip(test.info().project.name !== 'chromium', 'Starts its own Chromium')
+
 /** Firefox can't pause an offline render, which is how these tests change something halfway. */
 export const needsPause = () => test.skip(test.info().project.name === 'firefox', 'Firefox cannot pause an offline render')
 

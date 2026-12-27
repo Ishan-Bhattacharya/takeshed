@@ -55,6 +55,24 @@ test('a slow redraw after pressing Play does not hold up the first beat', async 
   expect(Math.abs(first!.sec)).toBeLessThan(0.001)
 })
 
+test('sounds that take a while to make do not hold up the first beat', async ({ page }) => {
+  await cell(page, 'Rim', 1).click()
+  await page.evaluate(async (path) => {
+    const { Sounds } = (await import(/* @vite-ignore */ path)) as typeof import('../../src/engine/sounds')
+    const { drum } = Sounds.prototype
+    let isDone = false
+    Sounds.prototype.drum = function (...args) {
+      if (!isDone) for (const end = performance.now() + 150; performance.now() < end; );
+      isDone = true
+      return drum.apply(this, args)
+    }
+  }, '/src/engine/sounds.ts')
+  await button(page, 'Play').click()
+  await playUntil(page, 1)
+  const [first] = (await heardStarts(page)).filter(({ sec }) => sec > -0.01)
+  expect(Math.abs(first!.sec)).toBeLessThan(0.001)
+})
+
 test('a painted row is one undo step, and painting starts by switching off if the first step was on', async ({ page }) => {
   const paint = async (from: number, to: number) => {
     await cell(page, 'Closed hat', from).hover()

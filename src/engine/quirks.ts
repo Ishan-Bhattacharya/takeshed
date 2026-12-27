@@ -53,3 +53,17 @@ const isFirefox = isBrowser && navigator.userAgent.includes('Firefox/')
 export const outputLatencySec = (ctx: AudioContext): number =>
   // Not every browser reports it.
   isFirefox ? FIREFOX_OUTPUT_LATENCY_SEC : ctx.outputLatency || 0
+
+/**
+ * Does some work, and gives the audio clock's time after it. Firefox's own clock stands still until the page is idle, so
+ * a sound started by it would be late by as long as the work took. Like the clock, this gives only whole blocks: a
+ * compressor sounds slightly different when a sound starts in the middle of one.
+ */
+export function timeAfter(ctx: BaseAudioContext, work: () => void): number {
+  const audioSec = ctx.currentTime
+  const pageMs = performance.now()
+  work()
+  const blockSec = 128 / ctx.sampleRate
+  const workedSec = Math.ceil((performance.now() - pageMs) / 1000 / blockSec) * blockSec
+  return Math.max(ctx.currentTime, audioSec + workedSec)
+}

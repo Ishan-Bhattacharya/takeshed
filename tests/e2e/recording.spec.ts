@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import type { AudioClip } from '../../src/model/project'
-import { addTrack, beats, button, clipOptions, debuggerFor, fakeMicrophone, importFiles, storedFiles, withMicrophone } from './helpers'
+import { addTrack, beats, button, chromiumOnly, clipOptions, debuggerFor, fakeMicrophone, importFiles, storedFiles, withMicrophone } from './helpers'
 
 test.use(withMicrophone)
 
@@ -71,6 +71,7 @@ const calibrate = (page: Page) =>
   )
 
 for (const frozen of [false, true]) test(`a crash mid-take${frozen ? ' with the page frozen since the count-in' : ''} is recovered on the next open, once`, async ({ playwright, baseURL }) => {
+  chromiumOnly()
   const profile = mkdtempSync(join(tmpdir(), 'takeshed-take-'))
   const launch = async () => {
     const context = await playwright.chromium.launchPersistentContext(profile, fakeMicrophone())

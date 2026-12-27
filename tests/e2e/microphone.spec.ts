@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { BLANK, fakeMicrophone, withMicrophone } from './helpers'
+import { BLANK, chromiumOnly, fakeMicrophone, withMicrophone } from './helpers'
 
 test.use(withMicrophone)
 
@@ -112,6 +112,7 @@ test('a failure after permission is given still releases the microphone', async 
 })
 
 test('refused permission is reported as such', async ({ playwright, baseURL }) => {
+  chromiumOnly()
   const browser = await playwright.chromium.launch(fakeMicrophone('deny'))
   const page = await browser.newPage()
   await page.goto(baseURL + BLANK)

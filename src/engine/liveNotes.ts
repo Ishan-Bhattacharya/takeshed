@@ -1,6 +1,7 @@
 import { NORMAL } from '../model/notes'
 import type { Id, Track } from '../model/project'
 import { CLOSED_HAT, CUT_SEC, OPEN_HAT, velocityGain } from './planNotes'
+import { timeAfter } from './quirks'
 import type { Sounds } from './sounds'
 
 const LONGEST_SEC = 30
@@ -93,10 +94,11 @@ export class LiveNotes {
     const voice = this.createVoice(track, pitch)
     this.held.set(key, voice)
     // Kept for the call below. Making it takes time, and the start is chosen after that.
-    if (track.instrument?.type === 'synth') {
+    const now = timeAfter(ctx, () => {
+      if (track.instrument?.type !== 'synth') return
       this.sounds.tone(track.instrument, pitch, 0, Math.ceil((PIECE_SEC + BLEND_SEC) * ctx.sampleRate))
-    }
-    voice.startAt = ctx.currentTime + LEAD_SEC
+    })
+    voice.startAt = now + LEAD_SEC
     this.queue(voice, PIECE_SEC)
     clearInterval(this.timer)
     this.timer = setInterval(() => {

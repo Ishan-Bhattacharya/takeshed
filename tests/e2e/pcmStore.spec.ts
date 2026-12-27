@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test } from '@playwright/test'
-import { debuggerFor } from './helpers'
+import { chromiumOnly, debuggerFor } from './helpers'
 
 const BLANK = '/tests/e2e/blank.html'
 const STORE = '/src/storage/pcmStore.ts'
@@ -115,6 +115,7 @@ test('knows whether there is room, and leaves nothing behind', async ({ page }) 
 })
 
 test('audio written before a crash survives', async ({ baseURL }) => {
+  chromiumOnly()
   const profile = mkdtempSync(join(tmpdir(), 'takeshed-crash-'))
   try {
     let context = await chromium.launchPersistentContext(profile)

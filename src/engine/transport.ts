@@ -3,6 +3,7 @@ import { beatsToSec, secToBeats } from '../model/time'
 import { MIXER_DELAY_SEC, type Mixer } from './mixer'
 import { NotePlayer } from './notePlayer'
 import { planClicks, planClips } from './plan'
+import { timeAfter } from './quirks'
 import { scheduleClick } from './schedule'
 import { Sounds } from './sounds'
 import { StreamPlayer, type ReadAudio } from './streamPlayer'
@@ -142,11 +143,11 @@ export class Transport {
     if (run !== this.run) return
     const notes = new NotePlayer(this.ctx, (trackId) => this.mixer.input(trackId), this.sounds, () => this.onDropout('computer'))
     notes.setProject(this.project)
-    notes.prepare(this.anchorSec)
+    const now = timeAfter(this.ctx, () => notes.prepare(this.anchorSec))
 
     const { bpm } = this.project
-    const { sampleRate, currentTime } = this.ctx
-    const startAt = currentTime + START_DELAY_SEC + beatsToSec(countInBeats, bpm)
+    const { sampleRate } = this.ctx
+    const startAt = now + START_DELAY_SEC + beatsToSec(countInBeats, bpm)
     this.startedAt = Math.round(startAt * sampleRate) / sampleRate
     this.countInTimes = Array.from(
       { length: countInBeats },

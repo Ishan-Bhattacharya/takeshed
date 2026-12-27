@@ -127,6 +127,9 @@ const run = (page: Page, song: Song) =>
     const result = { rate: header.getUint32(24, true), sec: samples.length / 2 / 44_100, clicks, peakDb, progress, mostRead, type: file.type, differenceDb: 0, playedPeak: 0, skipped: false }
     if (!song.compare) return result
 
+    // Not while playing, which the app never does either: it keeps the page busy for longer than playback plans ahead.
+    const rendered = await renderMix(project, read, { signal: new AbortController().signal, onProgress: () => {} })
+    const length = rendered[0].length
     const ctx = new AudioContext({ sampleRate: 48_000 })
     const code = `registerProcessor('tape', class extends AudioWorkletProcessor {
       process([input]) { if (input[0]) this.port.postMessage({ at: currentFrame, sides: input.map((side) => side.slice()) }); return true } })`
@@ -142,10 +145,6 @@ const run = (page: Page, song: Song) =>
     await new Promise((resolve) => setTimeout(resolve, 600))
     await transport.play()
     const first = Math.round(transport.startedAtSec * 48_000)
-    // Firefox starts sounds only once the page is idle, and preparing an export would hold them up.
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    const rendered = await renderMix(project, read, { signal: new AbortController().signal, onProgress: () => {} })
-    const length = rendered[0].length
     while ((blocks.at(-1)?.at ?? 0) < first + length + 128) await new Promise((resolve) => setTimeout(resolve, 100))
     transport.stop()
     let worst = 0
