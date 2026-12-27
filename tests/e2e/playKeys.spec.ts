@@ -27,6 +27,28 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
+test('a held note has no bump where its pieces meet', async ({ page }) => {
+  await addTrack(page, 'Synth')
+  await panel(page).getByRole('combobox', { name: 'Sound' }).selectOption('organ')
+  await keysSwitch(page).click()
+  await forgetTape(page)
+  await page.keyboard.down('a')
+  await page.waitForTimeout(1200)
+  // The loudest sample in each 1/40 s of an organ note, which should all be alike.
+  const levels = await page.evaluate(() => {
+    const { tape } = window as unknown as { tape: { samples: Float32Array }[] }
+    const samples = tape.flatMap((block) => [...block.samples])
+    const from = samples.findIndex((x) => Math.abs(x) > 0.001) + 2400
+    return Array.from({ length: Math.floor((samples.length - from) / 1200) }, (_, i) =>
+      samples.slice(from + i * 1200, from + (i + 1) * 1200).reduce((most, x) => Math.max(most, Math.abs(x)), 0),
+    )
+  })
+  await page.keyboard.up('a')
+  expect(levels.length).toBeGreaterThan(30)
+  const usual = [...levels].sort((a, b) => a - b)[Math.floor(levels.length / 2)]!
+  expect(Math.max(...levels) / usual).toBeLessThan(1.1)
+})
+
 test('letters play the selected instrument, and stop when let go', async ({ page }) => {
   await addTrack(page, 'Synth')
   await panel(page).getByRole('combobox', { name: 'Sound' }).selectOption('organ')

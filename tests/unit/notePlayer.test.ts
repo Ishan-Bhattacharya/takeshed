@@ -91,14 +91,16 @@ test('a live note sounds until let go, also with the song stopped', async () => 
   for (; ctx.currentTime < 2; ctx.currentTime += 0.1) await vi.advanceTimersByTimeAsync(100)
   live.off('s', 60)
   const total = joined().length
-  expect(total / RATE).toBeGreaterThan(2.3)
-  expect(joined()).toEqual([...sounds.tone(p.tracks[0]!.instrument as never, 60, 0, total)])
-  let at = ctx.sources[0]!.startedAt
-  expect(at).toBeCloseTo(0.01, 9)
+  // Each piece goes on for 10 ms, blended with the start of the next.
+  const blend = 0.01 * RATE
+  let from = 0
   for (const source of ctx.sources) {
-    expect(source.startedAt).toBeCloseTo(at, 9)
-    at += source.samples.length / RATE
+    expect(source.startedAt).toBeCloseTo(0.01 + from / RATE, 9)
+    const to = from + source.samples.length
+    expect([...source.samples]).toEqual([...sounds.tone(p.tracks[0]!.instrument as never, 60, from, to)])
+    from = to - blend
   }
+  expect(from / RATE).toBeGreaterThan(2.3)
   ctx.currentTime = 9
   await vi.advanceTimersByTimeAsync(1000)
   expect(joined().length).toBe(total)

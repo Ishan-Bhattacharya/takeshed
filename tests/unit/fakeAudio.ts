@@ -30,7 +30,7 @@ export class FakeContext {
     return { connect: vi.fn((next: unknown) => next), disconnect: vi.fn(), ...extra }
   }
   createGain() {
-    return this.node({ gain: { value: 1, setValueCurveAtTime: vi.fn(), setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() } })
+    return this.node({ gain: { value: 1, setValueCurveAtTime: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() } })
   }
   createBuffer(_channels: number, length: number, rate: number) {
     let samples: Float32Array = new Float32Array(length)

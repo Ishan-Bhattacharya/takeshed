@@ -6,8 +6,12 @@ import type { Sounds } from './sounds'
 const LONGEST_SEC = 30
 const PIECE_SEC = 0.5
 const TIMER_MS = 100
-/** A piece that starts late would run into the next one. */
 const LEAD_SEC = 0.01
+/**
+ * Pieces are blended into each other for this long. Firefox often starts the first one a little late, and it would
+ * otherwise be heard as a click where the next one begins.
+ */
+const BLEND_SEC = 0.01
 
 interface Voice {
   track: Track
@@ -81,7 +85,7 @@ export class LiveNotes {
       if (this.openHat) fadeOut(this.openHat, this.ctx.currentTime, CUT_SEC)
       this.openHat = pitch === OPEN_HAT ? voice.gain : null
     }
-    this.play(voice, this.sounds.drum(track.instrument.kit, pitch))
+    this.play(voice.gain, this.sounds.drum(track.instrument.kit, pitch), voice.startAt)
   }
 
   private begin(key: string, track: Track, pitch: number): void {
@@ -90,7 +94,7 @@ export class LiveNotes {
     this.held.set(key, voice)
     // Kept for the call below. Making it takes time, and the start is chosen after that.
     if (track.instrument?.type === 'synth') {
-      this.sounds.tone(track.instrument, pitch, 0, Math.ceil(PIECE_SEC * ctx.sampleRate))
+      this.sounds.tone(track.instrument, pitch, 0, Math.ceil((PIECE_SEC + BLEND_SEC) * ctx.sampleRate))
     }
     voice.startAt = ctx.currentTime + LEAD_SEC
     this.queue(voice, PIECE_SEC)
@@ -112,18 +116,29 @@ export class LiveNotes {
     const until = Math.ceil((currentTime - voice.startAt + aheadSec) * sampleRate)
     if (until <= voice.queuedFrames) return
     const to = Math.max(until, voice.queuedFrames + Math.round((PIECE_SEC / 2) * sampleRate))
-    this.play(voice, this.sounds.tone(instrument, voice.pitch, voice.queuedFrames, to))
+    const blendFrames = Math.round(BLEND_SEC * sampleRate)
+    const from = voice.startAt + voice.queuedFrames / sampleRate
+    const end = voice.startAt + to / sampleRate
+    const blend = this.ctx.createGain()
+    if (voice.queuedFrames > 0) {
+      blend.gain.setValueAtTime(0, from)
+      blend.gain.linearRampToValueAtTime(1, from + BLEND_SEC)
+    }
+    blend.gain.setValueAtTime(1, end)
+    blend.gain.linearRampToValueAtTime(0, end + BLEND_SEC)
+    blend.connect(voice.gain)
+    this.play(blend, this.sounds.tone(instrument, voice.pitch, voice.queuedFrames, to + blendFrames), from)
+    voice.queuedFrames = to
   }
 
-  private play(voice: Voice, samples: Float32Array): void {
+  private play(to: AudioNode, samples: Float32Array, at: number): void {
     const { ctx } = this
     const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate)
     buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0)
     const source = ctx.createBufferSource()
     source.buffer = buffer
-    source.connect(voice.gain)
-    source.start(voice.startAt + voice.queuedFrames / ctx.sampleRate)
-    voice.queuedFrames += samples.length
+    source.connect(to)
+    source.start(at)
   }
 }
 
