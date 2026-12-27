@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { NoteClip } from '../../src/model/notes'
-import { addTrack, button, clipOptions, forgetTape, heard, heardStarts, openTaped, withMicrophone } from './helpers'
+import { addTrack, button, clipOptions, expectSilence, forgetTape, heard, heardStarts, openTaped, withMicrophone } from './helpers'
 
 test.use(withMicrophone)
 
@@ -28,6 +28,7 @@ test.beforeEach(async ({ page }) => {
 test('clicking steps makes a beat that plays on time', async ({ page }) => {
   for (const step of [1, 4, 9, 14]) await cell(page, 'Rim', step).click()
   await expect(cell(page, 'Rim', 4)).toHaveAccessibleName('Rim, step 4, on')
+  await expectSilence(page)
   await page.keyboard.press('Space')
   await playUntil(page, 2)
   const wanted = [0, 3, 8, 13].map((steps) => steps * 0.125)
@@ -47,6 +48,7 @@ test('a slow redraw after pressing Play does not hold up the first beat', async 
       for (const end = performance.now() + 150; performance.now() < end; );
     })
   }, '/src/app/useStudio.ts')
+  await expectSilence(page)
   await button(page, 'Play').click()
   await playUntil(page, 1)
   // Before that came the sound of clicking the step.
@@ -66,6 +68,7 @@ test('sounds that take a while to make do not hold up the first beat', async ({ 
       return drum.apply(this, args)
     }
   }, '/src/engine/sounds.ts')
+  await expectSilence(page)
   await button(page, 'Play').click()
   await playUntil(page, 1)
   const [first] = (await heardStarts(page)).filter(({ sec }) => sec > -0.01)
@@ -95,6 +98,7 @@ test('Shift+click accents, and an accent is louder', async ({ page }) => {
   await cell(page, 'Rim', 1).click()
   await cell(page, 'Rim', 9).click({ modifiers: ['Shift'] })
   await expect(cell(page, 'Rim', 9)).toHaveAccessibleName('Rim, step 9, accented')
+  await expectSilence(page)
   await page.keyboard.press('Space')
   await playUntil(page, 1.5)
   const [normal, accent] = (await heardStarts(page)).filter(({ sec }) => sec > -0.01)
@@ -113,6 +117,7 @@ test('steps changed while playing are heard without a gap', async ({ page }) => 
   await page.mouse.move(1000, 250, { steps: 4 })
   await page.mouse.up()
   await page.locator('.timeline').focus()
+  await expectSilence(page)
   await page.keyboard.press('Space')
   await playUntil(page, 0.6)
   await cell(page, 'Rim', 3).click()

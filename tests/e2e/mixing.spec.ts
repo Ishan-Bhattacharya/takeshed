@@ -61,7 +61,7 @@ test('volume, mute and solo change what is heard, and are saved', async ({ page 
   await button(page, 'Mixer').click()
   await button(page, 'Play').click()
   // Two equal tones of 0.244 add up.
-  expect(await loudness(page)).toBeCloseTo(0.488, 1)
+  await expect.poll(() => loudness(page)).toBeCloseTo(0.488, 1)
   await head(page, 'a').getByRole('button', { name: 'Mute a' }).click()
   expect(await loudness(page)).toBeCloseTo(0.244, 1)
   await channel(page, 'a').getByRole('button', { name: 'Mute a' }).click()

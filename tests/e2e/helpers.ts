@@ -1,4 +1,4 @@
-import { test, type LaunchOptions, type Page } from '@playwright/test'
+import { expect, test, type LaunchOptions, type Page } from '@playwright/test'
 
 export const BLANK = '/tests/e2e/blank.html'
 
@@ -166,6 +166,15 @@ export const heard = (page: Page) =>
     const crossings = loud.filter((x, i) => i > 0 && x > 0 !== loud[i - 1]! > 0).length
     return { peak, crossingsPerSec: (crossings / Math.max(1, loud.length)) * 48_000 }
   })
+
+/** The loudest sample in the next moment. */
+export const levelNow = async (page: Page, ms = 150) => {
+  await forgetTape(page)
+  await page.waitForTimeout(ms)
+  return (await heard(page)).peak
+}
+/** Before playing, so that the sound of a click can't run into the first beat. */
+export const expectSilence = (page: Page) => expect.poll(() => levelNow(page), { timeout: 5000 }).toBeLessThan(0.0001)
 
 /** Seconds into the song at which each short sound begins, with its loudest sample. Only while playing. */
 export const heardStarts = (page: Page) =>

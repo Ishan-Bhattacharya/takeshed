@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { NoteClip } from '../../src/model/notes'
-import { addTrack, button, clipOptions, forgetTape, heard, openTaped, withMicrophone } from './helpers'
+import { addTrack, button, clipOptions, expectSilence, forgetTape, heard, levelNow, openTaped, withMicrophone } from './helpers'
 
 test.use(withMicrophone)
 
@@ -14,14 +14,6 @@ const noteCount = (page: Page) =>
     const { project } = ((await import(/* @vite-ignore */ path)) as StudioModule).getStudio().getState()
     return project.tracks.flatMap((track) => track.clips as NoteClip[]).reduce((sum, clip) => sum + clip.pattern.notes.length, 0)
   }, STUDIO)
-/** The loudest sample in the next moment. */
-const levelNow = async (page: Page, ms = 150) => {
-  await forgetTape(page)
-  await page.waitForTimeout(ms)
-  return (await heard(page)).peak
-}
-const expectSilence = (page: Page) => expect.poll(() => levelNow(page), { timeout: 5000 }).toBeLessThan(0.0001)
-
 test.beforeEach(async ({ page }) => {
   await openTaped(page)
 })

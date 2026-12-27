@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { NoteClip } from '../../src/model/notes'
-import { addTrack, button, clipOptions, forgetTape, heard, openTaped, withMicrophone } from './helpers'
+import { addTrack, button, clipOptions, expectSilence, forgetTape, heard, openTaped, withMicrophone } from './helpers'
 
 test.use(withMicrophone)
 
@@ -108,6 +108,7 @@ test('notes edited while playing are heard without a gap or a stuck note', async
   await setNotes(page, [[60, 0, 4]])
   await panel(page).getByRole('combobox', { name: 'Sound' }).selectOption('organ')
   await page.locator('.timeline').focus()
+  await expectSilence(page)
   await page.keyboard.press('Space')
   await playUntil(page, 0.6)
   await forgetTape(page)

@@ -141,8 +141,8 @@ const run = (page: Page, song: Song) =>
     tape.connect(ctx.destination)
     const transport = new Transport(ctx, new Mixer(ctx, tape), read, () => (result.skipped = true))
     transport.setProject(project)
-    // A compressor needs a moment after the page opens.
-    await new Promise((resolve) => setTimeout(resolve, 600))
+    // A new compressor needs a moment of sound to settle, and the sound may start later than the page.
+    while (ctx.currentTime < 0.6) await new Promise((resolve) => setTimeout(resolve, 50))
     await transport.play()
     const first = Math.round(transport.startedAtSec * 48_000)
     while ((blocks.at(-1)?.at ?? 0) < first + length + 128) await new Promise((resolve) => setTimeout(resolve, 100))
