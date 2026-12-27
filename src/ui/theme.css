@@ -1247,7 +1247,7 @@ button:disabled {
 }
 
 /* The transport gets a line of its own. */
-@media (max-width: 999px) {
+@media (max-width: 1099px) {
   .bar {
     grid-template: 'identity actions' 'controls controls' / minmax(0, 1fr) auto;
     gap: 8px 12px;
@@ -1280,9 +1280,6 @@ button:disabled {
     font-size: 13px;
     line-height: 1.25;
   }
-  .effect-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .notes-bar,
   .roll-bar {
     flex-wrap: wrap;
@@ -1294,7 +1291,10 @@ button:disabled {
 }
 
 /* The editing buttons get two lines, and only what a track needs stays beside it. */
-@media (max-width: 799px) {
+@media (max-width: 899px) {
+  .effect-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .edit {
     flex-wrap: wrap;
     height: auto;
@@ -1486,7 +1486,7 @@ button:disabled {
 }
 
 /* Nobody plays a phone's own keyboard. */
-@media (max-width: 999px) and (pointer: coarse) {
+@media (max-width: 1099px) and (pointer: coarse) {
   .play-keys {
     display: none;
   }
@@ -1548,7 +1548,7 @@ button:disabled {
     height: 21px;
   }
 }
-@media (max-height: 500px) and (min-width: 800px) and (max-width: 999px) {
+@media (max-height: 500px) and (min-width: 800px) and (max-width: 1099px) {
   .bar {
     grid-template: 'identity controls actions' / minmax(0, 1fr) auto auto;
   }

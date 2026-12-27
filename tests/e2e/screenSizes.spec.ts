@@ -108,6 +108,19 @@ for (const [name, width, height] of SIZES) {
   })
 }
 
+// Each computer has its own fonts, and some are much wider. These are the narrowest windows for each layout.
+for (const [width, height] of [[360, 740], [700, 900], [800, 900], [800, 390], [1000, 700], [1100, 700]] as const) {
+  test(`wide letters fit at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await openDemo(page)
+    await page.addStyleTag({ content: '* { letter-spacing: 0.1em }' })
+    expect(await misplaced(page)).toEqual([])
+    // Only a phone on its side may have to scroll its editing buttons.
+    const hidden = await page.getByRole('toolbar', { name: 'Edit' }).evaluate((e) => e.scrollWidth - e.clientWidth)
+    if (height > 500) expect(hidden).toBeLessThanOrEqual(0)
+  })
+}
+
 test('turning a phone keeps the place in the song', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await openDemo(page)
