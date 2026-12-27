@@ -76,7 +76,10 @@ export function ClipBoxes({ studio, state, project, onGrab }: Props) {
                 height: CLIP_HEIGHT,
               }}
               onFocus={() => studio.selectClip(clip.id)}
+              // A finger on a clip that is not selected may be about to scroll, so only a tap selects it.
+              onClick={() => studio.selectClip(clip.id)}
               onPointerDown={(event) => {
+                if (event.pointerType === 'touch' && clip.id !== selectedClipId) return
                 studio.selectClip(clip.id)
                 const { part } = (event.target as HTMLElement).dataset
                 onGrab(event, clip.id, (part as ClipPart | undefined) ?? 'body')

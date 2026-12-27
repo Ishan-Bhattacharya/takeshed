@@ -8,10 +8,12 @@ import { formatShare } from './mixFormat'
 import { PlayKeys, type PlayKeysState } from './PlayKeys'
 import { Slider } from './Slider'
 import { PITCHES, usePianoRoll, type Pen } from './usePianoRoll'
+import { COARSE, useMedia } from './useMedia'
 import { usePlayingBeat } from './usePlayingBeat'
 
-const ROW_PX = 14
-const LEAST_BEAT_PX = 48
+/** The height of a key, and the least width of a beat. */
+const FINE = { rowPx: 14, beatPx: 48 }
+const FOR_FINGERS = { rowPx: 24, beatPx: 96 }
 const MIDDLE_C = 60
 const OCTAVE = 12
 /** Arrow keys and the brackets move by this much when the grid is off. */
@@ -37,9 +39,11 @@ interface Props {
 }
 
 export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, onPlayKeys, disabled }: Props) {
+  const isCoarse = useMedia(COARSE)
+  const { rowPx, beatPx } = isCoarse ? FOR_FINGERS : FINE
   const scroller = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
-  const { pattern, selection, setSelected, box, isDragging, onPointerDown, play } = usePianoRoll({
+  const { pattern, selection, setSelected, box, isDragging, onPointerDown, onPointerUp, onPointerCancel, play } = usePianoRoll({
     studio,
     state,
     trackId: track.id,
@@ -62,8 +66,8 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
     const pitches = initialPitches.current
     const middle = pitches.length ? (Math.min(...pitches) + Math.max(...pitches)) / 2 : MIDDLE_C
     const element = scroller.current!
-    element.scrollTop = (HIGHEST - middle + 0.5) * ROW_PX - element.clientHeight / 2
-  }, [])
+    element.scrollTop = (HIGHEST - middle + 0.5) * rowPx - element.clientHeight / 2
+  }, [rowPx])
 
   const hasSelection = chosen.length > 0
   const cursorMark = useRef<HTMLSpanElement>(null)
@@ -141,13 +145,13 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
   }
 
   const place = (pitch: number, beat: number, beats: number): CSSProperties => ({
-    top: (HIGHEST - pitch) * ROW_PX,
+    top: (HIGHEST - pitch) * rowPx,
     left: `${(beat / length) * 100}%`,
     width: `${(beats / length) * 100}%`,
   })
 
   return (
-    <div className="roll" style={{ '--track': track.color } as CSSProperties}>
+    <div className="roll" style={{ '--track': track.color, '--row': `${rowPx}px` } as CSSProperties}>
       <div className="roll-bar">
         <label>
           Grid
@@ -188,7 +192,11 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
           disabled={state.isCalibrating}
         />
         {!playKeys.isOn && (
-          <span className="roll-help">Click to add a note, double-click to remove it. Shift+drag selects several.</span>
+          <span className="roll-help">
+            {isCoarse
+              ? 'Tap to add a note, double-tap to remove it. Drag a selected note to move it.'
+              : 'Click to add a note, double-click to remove it. Shift+drag selects several.'}
+          </span>
         )}
       </div>
       {/* Some browsers stop at anything that scrolls when tabbing. The notes inside do that job. */}
@@ -204,13 +212,14 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
           aria-activedescendant={chosen.length === 1 ? `note-${chosen[0]!.id}` : undefined}
           tabIndex={0}
           style={{
-            height: PITCHES * ROW_PX,
-            minWidth: length * LEAST_BEAT_PX,
+            height: PITCHES * rowPx,
+            minWidth: length * beatPx,
             '--beats': length,
             '--grid': length / (pen.grid ?? 1),
-            '--row': `${ROW_PX}px`,
           } as CSSProperties}
           onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
           onKeyDown={onKeyDown}
         >
           {pattern.notes.map((note) => (
@@ -233,7 +242,7 @@ export function PianoRoll({ studio, state, track, clip, pen, onPen, playKeys, on
               className="roll-box"
               style={{
                 ...place(Math.max(box.from.pitch, box.to.pitch), Math.min(box.from.beat, box.to.beat), Math.abs(box.to.beat - box.from.beat)),
-                height: (Math.abs(box.to.pitch - box.from.pitch) + 1) * ROW_PX,
+                height: (Math.abs(box.to.pitch - box.from.pitch) + 1) * rowPx,
               }}
             />
           )}
@@ -283,7 +292,7 @@ function PianoKeys({ studio, trackId, disabled }: { studio: Studio; trackId: Id;
         <div
           key={pitch}
           className={isSharp(pitch) ? 'sharp' : undefined}
-          style={{ height: ROW_PX }}
+          style={{ height: 'var(--row)' }}
           data-pitch={pitch}
           onPointerDown={(event) => {
             if (event.button !== 0 || disabled) return

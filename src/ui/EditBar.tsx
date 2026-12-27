@@ -38,7 +38,7 @@ export function EditBar({ studio, state, onDelete, onImport }: Props) {
         Redo
       </button>
       <label>
-        Snap
+        <span className="snap-word">Snap</span>
         <select
           value={state.snap ?? 'off'}
           disabled={isBusy}

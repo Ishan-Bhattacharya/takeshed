@@ -66,11 +66,15 @@ export function TransportBar({ studio, state, onExport, onProjects }: Props) {
         <Tempo bpm={project.bpm} disabled={isBusy} onChange={(bpm) => studio.dispatch({ type: 'setTempo', bpm })} />
         <button
           type="button"
-          className="toggle"
+          className="toggle metronome"
           aria-pressed={metronomeOn}
+          title="Metronome"
           onClick={() => studio.setMetronome(!metronomeOn)}
         >
-          Metronome
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M7.6 2h4.8l3.4 16H4.2zM9.2 4 7.5 12h2.6l3-6.6-.3-1.4zM7 14.2 6.6 16h6.8l-.4-1.8z" />
+          </svg>
+          <span>Metronome</span>
         </button>
       </div>
 
@@ -137,7 +141,7 @@ function Tempo({ bpm, disabled, onChange }: { bpm: number; disabled: boolean; on
           if (event.key === 'Escape') setDraft(null)
         }}
       />
-      BPM
+      <span>BPM</span>
     </label>
   )
 }

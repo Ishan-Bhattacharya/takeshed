@@ -1,15 +1,15 @@
 import type { Studio, StudioState } from '../app/studio'
 import { AddTrackMenu } from './AddTrackMenu'
 import { MuteSolo, TrackVolume } from './TrackControls'
-import { HEADS_WIDTH, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
+import { ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 
 export function TrackHeads({ studio, state }: { studio: Studio; state: StudioState }) {
   const { project, armedTrackId, selectedTrackId } = state
   const isBusy = state.recording !== 'off' || state.isCalibrating
   return (
-    <div className="heads" style={{ width: HEADS_WIDTH }}>
+    <div className="heads">
       <div className="heads-corner" style={{ height: RULER_HEIGHT }}>
-        <span>
+        <span className="track-count">
           {project.tracks.length} {project.tracks.length === 1 ? 'track' : 'tracks'}
         </span>
         <AddTrackMenu studio={studio} disabled={isBusy} />

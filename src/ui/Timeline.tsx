@@ -5,7 +5,7 @@ import { applyCommand } from '../model/commands'
 import { snapBeat } from '../model/snap'
 import { beatsToSec, secToBeats } from '../model/time'
 import { ClipBoxes } from './ClipBoxes'
-import { drawTimeline, HEADS_WIDTH, PX_PER_BEAT, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
+import { drawTimeline, PX_PER_BEAT, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 import { useClipDrag } from './useClipDrag'
 
 const MIN_BARS = 32
@@ -14,16 +14,17 @@ interface Props {
   studio: Studio
   state: StudioState
   board: RefObject<HTMLDivElement | null>
+  headsWidth: number
 }
 
-export function Timeline({ studio, state, board }: Props) {
+export function Timeline({ studio, state, board, headsWidth }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [view, setView] = useState({ width: 0, height: 0 })
   /** False once the user scrolls the playhead out of view, until it is back in view or moved. */
   const following = useRef(true)
   const lastScrollLeft = useRef(0)
   const { isPlaying, revealCount, selectedClipId } = state
-  const { draft, begin, isDragging } = useClipDrag(studio, state, board)
+  const { draft, begin, isDragging } = useClipDrag(studio, state, board, headsWidth)
   /** While dragging, the project as it would be after letting go. */
   const project = useMemo(() => (draft ? applyCommand(state.project, draft) : state.project), [draft, state.project])
   const isRecording = state.recording !== 'off'
@@ -38,11 +39,11 @@ export function Timeline({ studio, state, board }: Props) {
   useEffect(() => {
     const element = board.current!
     const observer = new ResizeObserver(() =>
-      setView({ width: Math.max(0, element.clientWidth - HEADS_WIDTH), height: element.clientHeight }),
+      setView({ width: Math.max(0, element.clientWidth - headsWidth), height: element.clientHeight }),
     )
     observer.observe(element)
     return () => observer.disconnect()
-  }, [board])
+  }, [board, headsWidth])
 
   const draw = useCallback(() => {
     if (!canvasRef.current || view.width === 0) return
@@ -149,13 +150,13 @@ export function Timeline({ studio, state, board }: Props) {
       {/* Keeps clips scrolled under the ruler from taking its clicks. */}
       <div
         className="ruler"
-        style={{ left: HEADS_WIDTH, width: view.width, height: RULER_HEIGHT, marginBottom: -RULER_HEIGHT }}
+        style={{ left: headsWidth, width: view.width, height: RULER_HEIGHT, marginBottom: -RULER_HEIGHT }}
         onClick={seekToPointer}
       />
       <canvas
         ref={canvasRef}
         className="timeline"
-        style={{ left: HEADS_WIDTH, width: view.width, height: view.height }}
+        style={{ left: headsWidth, width: view.width, height: view.height }}
         role="slider"
         tabIndex={0}
         aria-label="Playhead"

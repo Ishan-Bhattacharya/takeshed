@@ -13,6 +13,8 @@ export interface Pen {
 }
 
 const SLOP_PX = 4
+/** A finger wanders more, even in a tap. */
+const TAP_SLOP_PX = 10
 const PREVIEW_MS = 250
 const DOUBLE_CLICK_MS = 500
 export const PITCHES = HIGHEST - LOWEST + 1
@@ -84,6 +86,8 @@ export function usePianoRoll({ studio, state, trackId, clip, surface, pen, onPen
   }, [])
   /** The last press, to tell a double-click on one note from two separate clicks. */
   const lastPress = useRef<{ noteId: Id | null; at: number }>({ noteId: null, at: -Infinity })
+  /** Where a finger went down that may yet turn out to be scrolling. */
+  const tap = useRef<{ x: number; y: number } | null>(null)
 
   const isLost = gesture !== null && (disabled || gesture.stepCount !== state.stepCount)
   useEffect(() => {
@@ -195,6 +199,12 @@ export function usePianoRoll({ studio, state, trackId, clip, surface, pen, onPen
       studio.setPattern(clip.id, { ...clip.pattern, notes }, null)
       return
     }
+    // Only the selected notes move under a finger. Anywhere else it may be scrolling, so wait for it to lift.
+    tap.current = null
+    if (event.pointerType === 'touch' && (noteId === null || !selected.has(noteId))) {
+      tap.current = { x: event.clientX, y: event.clientY }
+      return
+    }
     const from = toPlace(event.clientX, event.clientY)
     const begin = (kind: Gesture['kind'], id: Id, ids: ReadonlySet<Id>) => {
       set({
@@ -228,6 +238,38 @@ export function usePianoRoll({ studio, state, trackId, clip, surface, pen, onPen
     begin(target.dataset.part === 'end' ? 'resize' : 'move', noteId, ids)
   }
 
+  const onPointerUp = (event: ReactPointerEvent) => {
+    const from = tap.current
+    if (!from || !event.isPrimary) return
+    tap.current = null
+    if (disabled || Math.max(Math.abs(event.clientX - from.x), Math.abs(event.clientY - from.y)) > TAP_SLOP_PX) return
+    const note = clip.pattern.notes.find(({ id }) => id === lastPress.current.noteId)
+    if (note) {
+      setSelected(new Set([note.id]))
+      return play(note.pitch)
+    }
+    const place = toPlace(from.x, from.y)
+    const id = crypto.randomUUID()
+    const drawn: Gesture = {
+      kind: 'draw',
+      noteId: id,
+      ids: NONE,
+      from: place,
+      to: place,
+      clientX: from.x,
+      clientY: from.y,
+      isMoved: false,
+      ignoreGrid: false,
+      stepCount: state.stepCount,
+    }
+    setSelected(new Set([id]))
+    play(place.pitch)
+    studio.setPattern(clip.id, result(clip.pattern, drawn, pen), null)
+  }
+  const onPointerCancel = () => {
+    tap.current = null
+  }
+
   const box = live?.kind === 'box' ? { from: live.from, to: live.to } : null
-  return { pattern, selection, setSelected, box, isDragging: isActive, onPointerDown, play }
+  return { pattern, selection, setSelected, box, isDragging: isActive, onPointerDown, onPointerUp, onPointerCancel, play }
 }

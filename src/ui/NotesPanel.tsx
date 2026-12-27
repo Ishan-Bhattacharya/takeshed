@@ -22,6 +22,7 @@ import { PianoRoll } from './PianoRoll'
 import { MIDDLE_C, PlayKeys, type PlayKeysState } from './PlayKeys'
 import { Slider } from './Slider'
 import { StepGrid } from './StepGrid'
+import { TrackPicker } from './TrackPicker'
 import type { Pen } from './usePianoRoll'
 
 /** A step grid for more would be tedious to page through. */
@@ -45,9 +46,11 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
     [],
   )
   const track = state.project.tracks.find(({ id }) => id === state.selectedTrackId)
+  const picker = <TrackPicker studio={studio} state={state} tracks={state.project.tracks.filter(({ instrument }) => instrument)} />
   if (!track?.instrument) {
     return (
       <section className="drawer notes" aria-label="Notes">
+        {picker}
         <p>Choose a drum or synth track to edit its notes.</p>
       </section>
     )
@@ -74,6 +77,7 @@ export function NotesPanel({ studio, state }: { studio: Studio; state: StudioSta
       }}
     >
       <div className="notes-bar">
+        {picker}
         <h2 style={{ borderLeftColor: track.color }}>{track.name}</h2>
         {clip && <span className="notes-clip">Clip at bar {Math.floor(clip.startBeat / state.project.beatsPerBar) + 1}</span>}
         <button type="button" disabled={disabled} title="Add a clip at the playhead" onClick={addClip}>

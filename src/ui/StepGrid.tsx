@@ -4,6 +4,7 @@ import { findClip } from '../model/clips'
 import { ACCENT, BEATS_PER_BAR, DRUM_SOUNDS, isStep, NORMAL, STEP_BEATS, toggleStep, type NoteClip } from '../model/notes'
 import { isNoteClip, type Track } from '../model/project'
 import { newGesture } from './gesture'
+import { NARROW, useMedia } from './useMedia'
 import { usePlayingBeat } from './usePlayingBeat'
 
 const STEPS_PER_BAR = BEATS_PER_BAR / STEP_BEATS
@@ -13,7 +14,7 @@ const NAMES = -1
 interface Cell {
   /** A place in the list of sounds. */
   row: number
-  /** Within the bar shown. */
+  /** Within the page shown. */
   step: number
 }
 
@@ -34,9 +35,17 @@ interface Props {
 
 export function StepGrid({ studio, state, track, clip, disabled }: Props) {
   const { pattern } = clip
-  const [chosenBar, setBar] = useState(0)
-  const bar = Math.min(chosenBar, pattern.bars - 1)
-  const [cursor, setCursor] = useState<Cell>({ row: 0, step: 0 })
+  /** A page is a bar, or half of one where a whole bar's steps would be too small to press. */
+  const isHalved = useMedia(NARROW)
+  const pageSteps = isHalved ? STEPS_PER_BAR / 2 : STEPS_PER_BAR
+  const pageCount = (pattern.bars * STEPS_PER_BAR) / pageSteps
+  /** The first step of the page chosen, so that it stays in view if the size of a page changes. */
+  const [chosenStep, setChosenStep] = useState(0)
+  const page = Math.min(Math.floor(chosenStep / pageSteps), pageCount - 1)
+  const setPage = (next: number) => setChosenStep(next * pageSteps)
+  const firstStep = page * pageSteps
+  const [placed, setCursor] = useState<Cell>({ row: 0, step: 0 })
+  const cursor = { ...placed, step: Math.min(placed.step, pageSteps - 1) }
   const grid = useRef<HTMLDivElement>(null)
   const paint = useRef<Paint | null>(null)
   const playingBeat = usePlayingBeat(studio, state, clip, STEP_BEATS)
@@ -48,12 +57,12 @@ export function StepGrid({ studio, state, track, clip, disabled }: Props) {
     return found && isNoteClip(found) ? found.pattern : null
   }
   const velocityAt = ({ row, step }: Cell) =>
-    current()?.notes.find((note) => isStep(note, DRUM_SOUNDS[row]!.pitch, bar * STEPS_PER_BAR + step))?.velocity ?? null
+    current()?.notes.find((note) => isStep(note, DRUM_SOUNDS[row]!.pitch, firstStep + step))?.velocity ?? null
   const set = (cells: Cell[], velocity: number | null, gesture: number) => {
     let next = current()
     if (!next || disabled) return
     for (const { row, step } of cells) {
-      next = toggleStep(next, DRUM_SOUNDS[row]!.pitch, bar * STEPS_PER_BAR + step, velocity)
+      next = toggleStep(next, DRUM_SOUNDS[row]!.pitch, firstStep + step, velocity)
     }
     studio.setPattern(clip.id, next, gesture)
   }
@@ -128,23 +137,23 @@ export function StepGrid({ studio, state, track, clip, disabled }: Props) {
       case 'ArrowDown':
         return go({ row: Math.min(DRUM_SOUNDS.length - 1, row + 1), step })
       case 'ArrowLeft':
-        if (step > 0 || (step === 0 && bar === 0)) return go({ row, step: step - 1 })
+        if (step > 0 || (step === 0 && page === 0)) return go({ row, step: step - 1 })
         if (step === 0) {
-          setBar(bar - 1)
-          return go({ row, step: STEPS_PER_BAR - 1 })
+          setPage(page - 1)
+          return go({ row, step: pageSteps - 1 })
         }
         return event.preventDefault()
       case 'ArrowRight':
-        if (step < STEPS_PER_BAR - 1) return go({ row, step: step + 1 })
-        if (bar < pattern.bars - 1) {
-          setBar(bar + 1)
+        if (step < pageSteps - 1) return go({ row, step: step + 1 })
+        if (page < pageCount - 1) {
+          setPage(page + 1)
           return go({ row, step: 0 })
         }
         return event.preventDefault()
       case 'Home':
         return go({ row, step: 0 })
       case 'End':
-        return go({ row, step: STEPS_PER_BAR - 1 })
+        return go({ row, step: pageSteps - 1 })
       case 'Enter':
         event.preventDefault()
         if (event.repeat || disabled) return
@@ -160,25 +169,26 @@ export function StepGrid({ studio, state, track, clip, disabled }: Props) {
   }
 
   return (
-    <div className="steps" style={{ '--track': track.color } as CSSProperties}>
+    <div className="steps" style={{ '--track': track.color, '--steps': pageSteps } as CSSProperties}>
       <div className="step-bars">
-        {pattern.bars > 1 &&
-          Array.from({ length: pattern.bars }, (_, i) => (
+        {pageCount > 1 &&
+          Array.from({ length: pageCount }, (_, i) => (
             <button
               key={i}
               type="button"
-              aria-label={`Bar ${i + 1}`}
-              aria-pressed={i === bar}
-              className={playingStep !== null && Math.floor(playingStep / STEPS_PER_BAR) === i ? 'playing' : undefined}
-              onClick={() => setBar(i)}
+              aria-label={pageName(i, isHalved)}
+              aria-pressed={i === page}
+              className={playingStep !== null && Math.floor(playingStep / pageSteps) === i ? 'playing' : undefined}
+              onClick={() => setPage(i)}
             >
-              {i + 1}
+              {/* On a halved bar, the bar and beat it starts at, as in the transport. */}
+              {isHalved ? `${Math.floor(i / 2) + 1}.${i % 2 === 0 ? 1 : 1 + BEATS_PER_BAR / 2}` : i + 1}
             </button>
           ))}
       </div>
       <div className="step-numbers" aria-hidden="true">
-        {Array.from({ length: STEPS_PER_BAR }, (_, step) => (
-          <span key={step}>{step + 1}</span>
+        {Array.from({ length: pageSteps }, (_, step) => (
+          <span key={step}>{((firstStep + step) % STEPS_PER_BAR) + 1}</span>
         ))}
       </div>
       <div
@@ -206,11 +216,12 @@ export function StepGrid({ studio, state, track, clip, disabled }: Props) {
             >
               {name}
             </div>
-            {Array.from({ length: STEPS_PER_BAR }, (_, step) => {
-              const inPattern = bar * STEPS_PER_BAR + step
+            {Array.from({ length: pageSteps }, (_, step) => {
+              const inPattern = firstStep + step
               const velocity = pattern.notes.find((note) => isStep(note, pitch, inPattern))?.velocity
               const how = velocity === undefined ? 'off' : velocity >= ACCENT ? 'accented' : 'on'
-              const place = pattern.bars > 1 ? `bar ${bar + 1}, step ${step + 1}` : `step ${step + 1}`
+              const inBar = `step ${(inPattern % STEPS_PER_BAR) + 1}`
+              const place = pattern.bars > 1 ? `bar ${Math.floor(inPattern / STEPS_PER_BAR) + 1}, ${inBar}` : inBar
               return (
                 <div
                   key={step}
@@ -229,6 +240,9 @@ export function StepGrid({ studio, state, track, clip, disabled }: Props) {
     </div>
   )
 }
+
+const pageName = (page: number, isHalved: boolean) =>
+  isHalved ? `Bar ${Math.floor(page / 2) + 1}, ${page % 2 === 0 ? 'first' : 'second'} half` : `Bar ${page + 1}`
 
 function cellAt(target: EventTarget | null): Cell | null {
   if (!(target instanceof HTMLElement) || target.dataset.step === undefined) return null

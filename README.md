@@ -30,7 +30,7 @@ deleting anything. Any archive program can open such a file, and your recordings
 | Chrome, Edge, Chromium | Works, tested on every change |
 | Firefox | Works, tested on every change. Doesn't reliably say how late its sound is, so use Check timing before recording. Exports at most 30 minutes of recorded or imported audio, added up over all tracks. |
 | Safari | Not tested. Reports are welcome. |
-| Phones and tablets | Not supported yet |
+| Phones and tablets | The layout fits, and fingers work: swipe to scroll, tap to select, then drag to move. Tested only with a simulated touch screen, so reports are welcome. |
 
 ## Run it yourself
 

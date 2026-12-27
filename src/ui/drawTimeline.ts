@@ -5,6 +5,8 @@ import { DRUM_SOUNDS, patternBeats, type NoteClip } from '../model/notes'
 import { isAudioClip, isNoteClip, type Id, type Project } from '../model/project'
 
 export const HEADS_WIDTH = 224
+/** On a phone, where the volume is only in the mixer. */
+export const NARROW_HEADS_WIDTH = 128
 export const RULER_HEIGHT = 34
 export const ROW_HEIGHT = 88
 export const PX_PER_BEAT = 40

@@ -4,7 +4,7 @@ import { clipEndBeat, findClip } from '../model/clips'
 import type { Command } from '../model/commands'
 import type { Id, Project } from '../model/project'
 import { draggedStart, type Grid } from '../model/snap'
-import { HEADS_WIDTH, PX_PER_BEAT, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
+import { PX_PER_BEAT, ROW_HEIGHT, RULER_HEIGHT } from './drawTimeline'
 
 export type ClipPart = 'body' | 'start' | 'end'
 
@@ -67,7 +67,7 @@ function toCommand(drag: Drag, project: Project, snap: Grid): Command | null {
 }
 
 /** Turns pointer gestures on clips into commands. The draft is what letting go now would do. */
-export function useClipDrag(studio: Studio, state: StudioState, board: RefObject<HTMLDivElement | null>) {
+export function useClipDrag(studio: Studio, state: StudioState, board: RefObject<HTMLDivElement | null>, headsWidth: number) {
   const [drag, setDrag] = useState<Drag | null>(null)
   const current = useRef<Drag | null>(null)
   const set = useCallback((next: Drag | null) => {
@@ -86,9 +86,9 @@ export function useClipDrag(studio: Studio, state: StudioState, board: RefObject
     (clientX: number, clientY: number): Point => {
       const element = board.current!
       const { left, top } = element.getBoundingClientRect()
-      return { x: clientX - left + element.scrollLeft - HEADS_WIDTH, y: clientY - top + element.scrollTop }
+      return { x: clientX - left + element.scrollLeft - headsWidth, y: clientY - top + element.scrollTop }
     },
-    [board],
+    [board, headsWidth],
   )
 
   const isDragging = drag !== null
@@ -131,7 +131,7 @@ export function useClipDrag(studio: Studio, state: StudioState, board: RefObject
       if (!now || !isMovedSideways(now)) return
       const { left, right } = element.getBoundingClientRect()
       const over = (distance: number) => Math.min(1, Math.max(0, (SCROLL_ZONE_PX - distance) / SCROLL_ZONE_PX))
-      const step = Math.round((over(right - now.clientX) - over(now.clientX - left - HEADS_WIDTH)) * MAX_SCROLL_PX)
+      const step = Math.round((over(right - now.clientX) - over(now.clientX - left - headsWidth)) * MAX_SCROLL_PX)
       if (step === 0) return
       const before = element.scrollLeft
       element.scrollLeft += step
@@ -152,7 +152,7 @@ export function useClipDrag(studio: Studio, state: StudioState, board: RefObject
       window.removeEventListener('blur', cancel)
       window.removeEventListener('keydown', onKey)
     }
-  }, [board, isDragging, set, studio, toPoint])
+  }, [board, headsWidth, isDragging, set, studio, toPoint])
 
   const begin = (event: ReactPointerEvent, clipId: Id, part: ClipPart) => {
     if (event.button !== 0 || !event.isPrimary || isBusy(state)) return

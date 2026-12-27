@@ -24,6 +24,8 @@ export function InputPanel({ studio, state }: { studio: Studio; state: StudioSta
 
   return (
     <section className="input-panel" aria-label="Input settings">
+      {/* Where the line above has no room for it. */}
+      <p className="panel-tip">Wear headphones when recording, so the microphone doesn't pick up the other tracks.</p>
       <div className="field">
         <label htmlFor="microphone">Microphone</label>
         <select

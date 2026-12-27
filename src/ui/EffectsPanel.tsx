@@ -3,6 +3,7 @@ import { defaultMaster, defaultTrackMix, ECHO_BEATS, MASTER_LIMITS, TRACK_LIMITS
 import type { Track } from '../model/project'
 import { formatChange, formatHz, formatRatio, formatSec, formatShare, formatVolume } from './mixFormat'
 import { Slider, type SliderProps } from './Slider'
+import { TrackPicker } from './TrackPicker'
 
 const ECHO_NAMES: Record<EchoBeats, string> = { 0.25: '1/4 beat', 0.5: '1/2 beat', 0.75: '3/4 beat', 1: '1 beat' }
 
@@ -10,6 +11,7 @@ export function EffectsPanel({ studio, state }: { studio: Studio; state: StudioS
   const track = state.project.tracks.find(({ id }) => id === state.selectedTrackId)
   return (
     <section className="drawer effects" aria-label="Effects">
+      <TrackPicker studio={studio} state={state} tracks={state.project.tracks} />
       {track ? (
         <TrackEffects studio={studio} state={state} track={track} />
       ) : (

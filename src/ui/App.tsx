@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useStudio } from '../app/useStudio'
+import { HEADS_WIDTH, NARROW_HEADS_WIDTH } from './drawTimeline'
 import { EditBar } from './EditBar'
 import { EffectsPanel } from './EffectsPanel'
 import { ExportDialog } from './ExportDialog'
@@ -14,11 +15,13 @@ import { ProjectsDialog } from './ProjectsDialog'
 import { Timeline } from './Timeline'
 import { TrackHeads } from './TrackHeads'
 import { TransportBar } from './TransportBar'
+import { NARROW, useMedia } from './useMedia'
 
 export function App() {
   const { studio, state } = useStudio()
   const board = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const headsWidth = useMedia(NARROW) ? NARROW_HEADS_WIDTH : HEADS_WIDTH
   const ready = state.phase === 'ready'
   const [wantsPanel, setWantsPanel] = useState(false)
   const [isExportOpen, setExportOpen] = useState(false)
@@ -128,9 +131,9 @@ export function App() {
       {isPanelOpen && <InputPanel studio={studio} state={state} />}
       <Errors studio={studio} state={state} />
       <EditBar studio={studio} state={state} onDelete={removeSelected} onImport={pickFiles} />
-      <div className="board" ref={board}>
+      <div className="board" ref={board} style={{ '--heads': `${headsWidth}px` } as CSSProperties}>
         <TrackHeads studio={studio} state={state} />
-        <Timeline studio={studio} state={state} board={board} />
+        <Timeline studio={studio} state={state} board={board} headsWidth={headsWidth} />
         {state.project.tracks.length === 0 && (
           <div className="empty">
             <h2>Nothing on tape yet</h2>
